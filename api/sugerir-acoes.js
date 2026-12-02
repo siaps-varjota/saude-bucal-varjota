@@ -112,8 +112,22 @@ RESSALVAS OBRIGATÓRIAS (aplique sempre, no resumo e nas prioridades):
 }
 const semAdditional = (o) => Array.isArray(o) ? o.map(semAdditional) : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).filter(([k]) => k !== "additionalProperties").map(([k, v]) => [k, semAdditional(v)])) : o;
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+// Orçamento de tempo: a Vercel encerra a função em 60 s (maxDuration). Se isso acontecer, a
+// resposta sai sem os cabeçalhos de CORS e o painel só vê "a IA não respondeu". Por isso a
+// função desiste sozinha antes disso e devolve um erro claro (com o motivo em "detalhe").
+const PRAZO_TOTAL_MS = 50000;   // tempo máximo somando todas as tentativas
+const PRAZO_CHAMADA_MS = 25000; // tempo máximo de cada chamada ao Gemini
+// Tira cercas ```json e texto em volta; devolve o objeto ou null.
+function extrairJson(texto) {
+  if (!texto) return null;
+  const limpo = String(texto).trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+  try { return JSON.parse(limpo); } catch {}
+  const i = limpo.indexOf("{"), k = limpo.lastIndexOf("}");
+  if (i >= 0 && k > i) { try { return JSON.parse(limpo.slice(i, k + 1)); } catch {} }
+  return null;
+}
 async function chamarGemini(entrada, apiKey, instrucoes, schema = SCHEMA) {
-  const lista = [process.env.GEMINI_MODELS, process.env.GEMINI_MODEL, "gemini-3.8-flash,gemini-flash-latest"].flatMap((v) => (v ?? "").split(",")).map((m) => m.trim().replace(/^models\//, "").replace(/^["']|["']$/g, "")).filter(Boolean);
+  const lista = [process.env.GEMINI_MODELS, process.env.GEMINI_MODEL, "gemini-3.8-flash,gemini-flash-latest,gemini-flash-lite-latest"].flatMap((v) => (v ?? "").split(",")).map((m) => m.trim().replace(/^models\//, "").replace(/^["']|["']$/g, "")).filter(Boolean);
   const modelos = [...new Set(lista)];
   const corpo = JSON.stringify({
     systemInstruction: { parts: [{ text: instrucoes }] },
@@ -121,38 +135,59 @@ async function chamarGemini(entrada, apiKey, instrucoes, schema = SCHEMA) {
 ${entrada}` }] }],
     generationConfig: { responseMimeType: "application/json", responseSchema: semAdditional(schema), temperature: 0.3 }
   });
+  const fim = Date.now() + PRAZO_TOTAL_MS;
   let ultimo = 502;
-  const limite = Date.now() + 100000; // orçamento total de ~100 s; depois disso desiste e o painel usa as regras fixas
+  const motivos = [];
   for (const modelo of modelos) {
-    for (let tentativa = 0; tentativa < 3; tentativa++) {
-      if (Date.now() > limite) return { status: ultimo };
-      if (tentativa > 0) await esperar(1500 * tentativa);
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+      if (tentativa > 0) await esperar(1200);
+      const resta = fim - Date.now();
+      if (resta < 4000) {
+        motivos.push("tempo total esgotado");
+        return { status: ultimo === 502 ? 504 : ultimo, detalhe: motivos.join("; ") };
+      }
       let r;
       try {
         r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: corpo,
-          signal: AbortSignal.timeout(35000) // cada chamada espera no máximo 35 s
+          signal: AbortSignal.timeout(Math.min(PRAZO_CHAMADA_MS, resta - 1500))
         });
       } catch (e) {
         console.error("gemini", modelo, "sem resposta (tempo esgotado ou rede)", String(e?.name ?? e));
-        ultimo = 502;
-        continue; // tenta de novo / próximo modelo
+        ultimo = 504;
+        motivos.push(`${modelo}: sem resposta a tempo`);
+        break; // modelo lento: não insiste, passa para o próximo
       }
       if (r.ok) {
-        const j = await r.json();
-        const texto = j?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-        if (texto) return { texto };
+        const j = await r.json().catch(() => null);
+        const cand = j?.candidates?.[0];
+        const texto = cand?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+        const objeto = extrairJson(texto);
+        if (objeto) return { objeto, modelo };
+        const porque = cand?.finishReason || j?.promptFeedback?.blockReason || "resposta vazia";
+        console.error("gemini", modelo, "resposta inválida", porque, texto.slice(0, 200));
         ultimo = 502;
+        motivos.push(`${modelo}: resposta inválida (${porque})`);
         break;
       }
-      console.error("gemini", modelo, r.status, (await r.text()).slice(0, 300));
+      const erroTxt = (await r.text().catch(() => "")).slice(0, 300);
+      console.error("gemini", modelo, r.status, erroTxt);
       ultimo = r.status === 429 ? 429 : 502;
-      if (r.status !== 503 && r.status !== 429) break;
+      motivos.push(`${modelo}: HTTP ${r.status}${r.status === 429 ? " (cota/limite)" : r.status === 404 ? " (modelo indisponível)" : ""}`);
+      if (r.status !== 503 && r.status !== 429) break; // 400/403/404: tentar de novo não adianta
     }
   }
-  return { status: ultimo };
+  return { status: ultimo, detalhe: motivos.join("; ") };
+}
+// Converte o resultado de chamarGemini na resposta HTTP (sucesso ou erro com motivo).
+function responder(res, g) {
+  if (g.objeto) return res.status(200).json(g.objeto);
+  const detalhe = g.detalhe || undefined;
+  if (g.status === 429) return res.status(429).json({ error: "Limite de uso da IA atingido no momento (cota do Gemini). Aguarde alguns minutos e tente de novo.", detalhe });
+  if (g.status === 504) return res.status(504).json({ error: "A IA demorou demais para responder. Tente de novo em instantes.", detalhe });
+  return res.status(502).json({ error: "N\xE3o foi poss\xEDvel gerar a an\xE1lise agora.", detalhe });
 }
 const config = { maxDuration: 60 };
 const ORIGENS = (process.env.ALLOWED_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean);
@@ -189,18 +224,13 @@ async function handler(req, res) {
   if (!apiKey) return res.status(500).json({ error: "Falha ao processar a an\xE1lise. Chave GEMINI_API_KEY n\xE3o configurada." });
   try {
     if (req.body?.contexto === "esf-boas-praticas") {
-      const gb = await chamarGemini(entrada, apiKey, INSTRUCOES_ESF_BP, SCHEMA_ESF_BP);
-      if (gb.texto) return res.status(200).json(JSON.parse(gb.texto));
-      if (gb.status === 429) return res.status(429).json({ error: "Muitas solicita\xE7\xF5es no momento. Aguarde um pouco e tente de novo." });
-      return res.status(502).json({ error: "N\xE3o foi poss\xEDvel gerar a an\xE1lise agora." });
+      return responder(res, await chamarGemini(entrada, apiKey, INSTRUCOES_ESF_BP, SCHEMA_ESF_BP));
     }
     const g = await chamarGemini(entrada, apiKey, req.body?.contexto === "emulti" ? INSTRUCOES_EMULTI + "\n\n" + METODOLOGIA_EMULTI : req.body?.contexto === "esf" ? INSTRUCOES_ESF + "\n\n" + METODOLOGIA_ESF : req.body?.contexto === "esf-aba" ? INSTRUCOES_ESF_ABA + "\n\n" + METODOLOGIA_ESF   : INSTRUCOES + "\n\n" + ressalvasTemporais(req.body?.referencia) + "\n\n" + INSTRUCOES_PENDENCIAS + "\n\n" + METODOLOGIA_ESB);
-    if (g.texto) return res.status(200).json(JSON.parse(g.texto));
-    if (g.status === 429) return res.status(429).json({ error: "Muitas solicita\xE7\xF5es no momento. Aguarde um pouco e tente de novo." });
-    return res.status(502).json({ error: "N\xE3o foi poss\xEDvel gerar a an\xE1lise agora." });
+    return responder(res, g);
   } catch (e) {
     console.error(e);
-    return res.status(500).json({ error: "Falha ao processar a an\xE1lise." });
+    return res.status(500).json({ error: "Falha ao processar a an\xE1lise.", detalhe: String(e?.message ?? e).slice(0, 200) });
   }
 }
 export {
