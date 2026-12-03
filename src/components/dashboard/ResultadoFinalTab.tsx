@@ -1,4 +1,5 @@
 import { limitarPercentualB2 } from "@/lib/b2Percentage";
+import { exodontiaSimulationDeltas } from "@/lib/exodontiaSimulation";
 import { createContext, useContext, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -412,6 +413,7 @@ const InputStepper = ({
       >−</button>
       <input
         type="text"
+        aria-label={`Adicionar ${sublabel}`}
         inputMode="numeric"
         value={rawValue}
         onChange={(e) => {
@@ -460,10 +462,13 @@ const SimulacaoCard = ({
   const [rawEscovacao, setRawEscovacao] = useState("0");
   const [rawPreventivos, setRawPreventivos] = useState("0");
   const [rawArt, setRawArt] = useState("0");
+  const [rawExodontias, setRawExodontias] = useState("0");
+  const extraExodontias = Math.max(0, parseInt(rawExodontias, 10) || 0);
+  const exodontiaDeltas = exodontiaSimulationDeltas(extraExodontias);
   const extraEscovacao  = Math.max(0, parseInt(rawEscovacao,  10) || 0);
   const extraPreventivos = Math.max(0, parseInt(rawPreventivos, 10) || 0);
   const extraArt        = Math.max(0, parseInt(rawArt, 10) || 0);
-  const anyInput = extraConsultas > 0 || extraConclusoes > 0 || extraEscovacao > 0 || extraPreventivos > 0 || extraArt > 0;
+  const anyInput = extraConsultas > 0 || extraConclusoes > 0 || extraEscovacao > 0 || extraPreventivos > 0 || extraArt > 0 || extraExodontias > 0;
 
   const b1Thresh = META_THRESHOLDS["1ª Consulta Odontológica"]!;
   const b2Thresh = META_THRESHOLDS["Tratamento Concluído"]!;
@@ -517,24 +522,25 @@ const SimulacaoCard = ({
 
   // B3: consulta ou trat. concluído → +2 den (entram no total de proced.
   // individuais, denominador de B3), sem mexer no numerador (exodontias)
-  const extraB3Den  = (extraConsultas + extraConclusoes) * 2 + extraPreventivos;
-  const b3NovoNum   = b3Numerador;
+  const extraB3Den  = (extraConsultas + extraConclusoes) * 2 + extraPreventivos + exodontiaDeltas.b3Denominador;
+  const b3NovoNum   = b3Numerador + exodontiaDeltas.b3Numerador;
   const b3NovaDenom = b3Denominador + extraB3Den;
   const b3PctAtual  = pctBase(b3Ind, b3Numerador, b3Denominador);
   const b3AggAtual  = b3Denominador > 0 ? (b3Numerador / b3Denominador) * 100 : 0;
   const b3AggNova   = b3NovaDenom > 0 ? (b3NovoNum / b3NovaDenom) * 100 : 0;
   const b3Ref       = projeta(b3Ind, 0, 0) ?? b3PctAtual;
-  const b3NovaPct   = !anyInput ? b3PctAtual : (projeta(b3Ind, 0, extraB3Den) ?? (b3PctAtual + (b3AggNova - b3AggAtual)));
+  const b3NovaPct   = !anyInput ? b3PctAtual : (projeta(b3Ind, exodontiaDeltas.b3Numerador, extraB3Den) ?? (b3PctAtual + (b3AggNova - b3AggAtual)));
   const b3Conceito  = derivaConceitoB3(b3NovaPct);
 
   const b5Extra = (extraConsultas + extraConclusoes) * 2 + extraPreventivos;
   const b5NovoNum   = b5Numerador + b5Extra;
-  const b5NovaDenom = b5Denominador + b5Extra;
+  const b5ExtraDen = b5Extra + exodontiaDeltas.b5Denominador;
+  const b5NovaDenom = b5Denominador + b5ExtraDen;
   const b5PctAtual  = pctBase(b5Ind, b5Numerador, b5Denominador);
   const b5AggAtual  = b5Denominador > 0 ? (b5Numerador / b5Denominador) * 100 : 0;
   const b5AggNova   = b5NovaDenom > 0 ? (b5NovoNum / b5NovaDenom) * 100 : 0;
   const b5Ref       = projeta(b5Ind, 0, 0) ?? b5PctAtual;
-  const b5NovaPct   = !anyInput ? b5PctAtual : (projeta(b5Ind, b5Extra, b5Extra) ?? (b5PctAtual + (b5AggNova - b5AggAtual)));
+  const b5NovaPct   = !anyInput ? b5PctAtual : (projeta(b5Ind, b5Extra, b5ExtraDen) ?? (b5PctAtual + (b5AggNova - b5AggAtual)));
   const b5Conceito  = derivaConceito(b5NovaPct, b5Thresh);
 
   // B4: escovação supervisionada → +1 num (den fixo). B6: ART → +1 num / +1 den.
@@ -639,6 +645,14 @@ const SimulacaoCard = ({
             onDecrement={() => setRawArt(String(Math.max(0, extraArt - 1)))}
             onIncrement={() => setRawArt(String(extraArt + 1))}
           />
+          <InputStepper
+            label="+ adicionar"
+            sublabel="exodontias"
+            rawValue={rawExodontias}
+            onRawChange={setRawExodontias}
+            onDecrement={() => setRawExodontias(String(Math.max(0, extraExodontias - 1)))}
+            onIncrement={() => setRawExodontias(String(extraExodontias + 1))}
+          />
         </div>
 
         {hasNota && (
@@ -697,8 +711,8 @@ const SimulacaoCard = ({
         <div className="w-px self-stretch bg-orange-200" />
         <ProjecaoBloco
           titulo="Projeção B3"
-          descricao={"consulta ou trat. → +2 den\nproced. prev. → +1 den\n(num fixo — menor-melhor)"}
-          novoNum={b3Mes ? b3Mes.num : b3NovoNum}
+          descricao={"consulta ou trat. → +2 den\nproced. prev. → +1 den\nexodontia → +1 num / +1 den"}
+          novoNum={b3Mes ? b3Mes.num + exodontiaDeltas.b3Numerador : b3NovoNum}
           novoDenom={b3Mes ? b3Mes.den + extraB3Den : b3NovaDenom}
           rotuloMes={b3Mes?.mes}
           novaPct={b3NovaPct}
@@ -725,9 +739,9 @@ const SimulacaoCard = ({
         <div className="w-px self-stretch bg-orange-200" />
         <ProjecaoBloco
           titulo="Projeção B5"
-          descricao={"consulta ou trat. → +2 num / +2 den\nproced. prev. → +1 num / +1 den"}
+          descricao={"consulta ou trat. → +2 num / +2 den\nproced. prev. → +1 num / +1 den\nexodontia → +1 den"}
           novoNum={b5Mes ? b5Mes.num + b5Extra : b5NovoNum}
-          novoDenom={b5Mes ? b5Mes.den + b5Extra : b5NovaDenom}
+          novoDenom={b5Mes ? b5Mes.den + b5ExtraDen : b5NovaDenom}
           rotuloMes={b5Mes?.mes}
           novaPct={b5NovaPct}
           pctAtual={anyInput ? b5Ref : b5PctAtual}
