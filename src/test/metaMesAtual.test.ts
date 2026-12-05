@@ -112,3 +112,32 @@ describe("método do mês atual", () => {
     expect(r2.faltamExo).toBe(0);
   });
 });
+
+describe("meta do mês atual nunca é negativa", () => {
+  it("B1 com folga nos meses fechados: alvo do mês = 0%, não negativo", () => {
+    const dez = new Date(2026, 11, 5); // 05/dez/2026
+    // Set/Out/Nov bem acima de 1,25% -> 4 × 1,25% − Σ fechados < 0
+    const meses = [
+      { mes: "Set/2026", num: 300, den: 10000 },
+      { mes: "Out/2026", num: 300, den: 10000 },
+      { mes: "Nov/2026", num: 300, den: 10000 },
+      { mes: "Dez/2026", num: 69, den: 10000 },
+    ];
+    for (const th of [0.0075, 0.0125]) {
+      const r = calcFaltamMesAtual(meses, 4, th, 1, 0, undefined, dez)!;
+      expect(r.alvo).toBe(0);
+      expect(r.faltam).toBe(0);
+    }
+  });
+
+  it("B3: mínimo do mês (alvoMin) não fica negativo", () => {
+    const meses = [
+      { mes: "Set/2026", num: 9, den: 100 },
+      { mes: "Out/2026", num: 9, den: 100 },
+      { mes: "Nov/2026", num: 5, den: 100 },
+      { mes: "Dez/2026", num: 0, den: 0 },
+    ];
+    const r = calcFaltamMesAtualB3(meses, 4, 0.10, 0.03, hoje)!;
+    expect(r.alvoMin).toBeGreaterThanOrEqual(0);
+  });
+});

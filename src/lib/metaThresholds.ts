@@ -264,7 +264,9 @@ export function calcFaltamMesAtual(
   let alvo: number;
   let dividePróximos = false;
   if (alvoSozinho <= tetoMes + 1e-12) {
-    alvo = alvoSozinho;
+    // Não existe meta negativa: se os meses fechados já garantem a média com
+    // folga, o mês atual precisa de 0% (piso em zero).
+    alvo = Math.max(0, alvoSozinho);
   } else {
     // Não cabe num único mês (> 100%): divide entre o mês atual e os próximos.
     const abertos = Math.max(1, nMeses - fechados.length);
@@ -383,7 +385,8 @@ export function calcFaltamMesAtualB3(
   const fechados = meses.filter((m, i) => i < sup.idxAberto && m.den > 0);
   const soma = fechados.reduce((s, m) => s + razao(m), 0);
   const abertos = Math.max(1, nMeses - fechados.length);
-  const alvoMin = (nMeses * piso - soma) / abertos;
+  // Piso em zero: um mínimo negativo não existe (fechados já garantem o piso).
+  const alvoMin = Math.max(0, (nMeses * piso - soma) / abertos);
 
   let faltamExo = 0;
   if (alvoMin > 0 && atual.den > 0 && razao(atual) < alvoMin && alvoMin < 1) {
