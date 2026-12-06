@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -96,6 +97,8 @@ export const ComparativoEquipes = ({
   const menorMelhor = indicador === "Taxa de Exodontias";
   const mesesQuad = mesesDoQuadrimestre(quad);
   const th = META_THRESHOLDS[indicador];
+  // Pill de faixa escolhida (null = todas as equipes)
+  const [filtroConceito, setFiltroConceito] = useState<Conceito | null>(null);
   const faixas = FAIXAS[indicador] ?? (th ? `Ótimo ${th.labelOtimo} · Bom ${th.labelBom}` : "");
 
   if (!resultado) {
@@ -130,6 +133,12 @@ export const ComparativoEquipes = ({
   const contagem = (["otimo", "bom", "suficiente", "regular", "none"] as Conceito[])
     .map((c) => ({ c, n: linhas.filter((l) => l.conceito === c).length }))
     .filter((x) => x.n > 0);
+
+  // Se a faixa escolhida ficou sem equipes (ex.: trocou de mês), volta para "Todas".
+  const faixaAtiva = filtroConceito && contagem.some((x) => x.c === filtroConceito) ? filtroConceito : null;
+  const linhasVisiveis = linhas
+    .map((l, i) => ({ l, rank: i + 1 }))
+    .filter(({ l }) => !faixaAtiva || l.conceito === faixaAtiva);
 
   const ehDestaque = (eq: string) => destaque.some((x) => x.replace(/^ESF\b/i, "ESB").trim() === eq);
 
@@ -228,19 +237,42 @@ export const ComparativoEquipes = ({
           {faixas && <> · <span className="whitespace-nowrap">{faixas}</span></>}
         </p>
         {contagem.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {contagem.map(({ c, n }) => (
-              <Badge key={c} variant="outline" className={`${CONCEITO_BADGE[c]} text-[11px]`}>
-                {CONCEITO_LABEL[c]}: {n} equipe{n > 1 ? "s" : ""}
-              </Badge>
-            ))}
+          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filtrar equipes por faixa">
+            <button
+              type="button"
+              onClick={() => setFiltroConceito(null)}
+              aria-pressed={!faixaAtiva}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition-all ${
+                !faixaAtiva
+                  ? "bg-violet-600 border-violet-600 text-white shadow-sm"
+                  : "bg-background border-border text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              Todas: {linhas.length}
+            </button>
+            {contagem.map(({ c, n }) => {
+              const ativo = faixaAtiva === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setFiltroConceito(ativo ? null : c)}
+                  aria-pressed={ativo}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-all ${CONCEITO_BADGE[c]} ${
+                    ativo ? "ring-2 ring-offset-1 ring-current shadow-sm scale-105" : faixaAtiva ? "opacity-50 hover:opacity-100" : "hover:shadow-sm"
+                  }`}
+                >
+                  {CONCEITO_LABEL[c]}: {n} equipe{n > 1 ? "s" : ""}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
 
       <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
-        {geral && card(geral, null)}
-        {linhas.map((l, i) => card(l, i + 1))}
+        {geral && !faixaAtiva && card(geral, null)}
+        {linhasVisiveis.map(({ l, rank }) => card(l, rank))}
       </div>
     </div>
   );
