@@ -19,6 +19,8 @@ import { useFilteredTab5 } from "@/hooks/useFilteredTab5";
 import { useFilteredTab6 } from "@/hooks/useFilteredTab6";
 import { useResultadoFinal, resultadoComTodosOsMeses, calcularResultadoFinal } from "@/hooks/useResultadoFinal";
 import { PrioridadesIA } from "@/components/dashboard/PrioridadesIA";
+import { ComparativoEquipes, VisaoEquipesSelect } from "@/components/dashboard/ComparativoEquipes";
+import { VisaoEquipes, quadDaVisao, visaoEfetiva } from "@/lib/visaoEquipes";
 import { useDenominadorB1 } from "@/hooks/useDenominadorB1";
 import { useAuth } from "@/hooks/useAuth";
 import { LoginPage } from "@/components/LoginPage";
@@ -394,6 +396,26 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
     [precisaResultadosIA, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData],
   );
 
+  // ── Visão por equipe (B1–B6): troca os cards da aba por cards de todas as equipes ──
+  const [visaoEquipes, setVisaoEquipes] = useState<VisaoEquipes>("padrao");
+  const filtrosPorAba: Record<string, FilterState> = {
+    consulta: filtersConsulta, tratamento: filtersTratamento, tab3: filtersTab3,
+    tab4: filtersTab4, tab5: filtersTab5, tab6: filtersTab6,
+  };
+  const filtrosAbaAtiva = filtrosPorAba[activeTab];
+  const quadVisao = quadDaVisao(filtrosAbaAtiva?.quadrimestres ?? []);
+  const visaoAtiva = visaoEfetiva(visaoEquipes, quadVisao);
+  const visaoLigada = visaoAtiva !== "padrao";
+  const resultadoVisao = useMemo(
+    () => !visaoLigada || !precisaResultadosIA || !denominadorB1Data ? null : calcularResultadoFinal(
+      patients ?? [], tratamentoPatients ?? [], tab3Patients ?? [],
+      tab4Patients ?? [], tab5Patients ?? [], tab6Patients ?? [],
+      quadVisao, "all", denominadorB1Data, oficialData, [],
+    ),
+    [visaoLigada, precisaResultadosIA, quadVisao, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData],
+  );
+  const seletorVisao = <VisaoEquipesSelect value={visaoAtiva} onChange={setVisaoEquipes} quad={quadVisao} />;
+
   if (error) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
@@ -468,6 +490,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                   filters={filtersConsulta}
                   onFiltersChange={setFiltersConsulta}
                   contentId="dashboard-content-consulta"
+                  extra={seletorVisao}
                   showMesReferencia={true}
                   mesReferenciaOptions={mesRefOptionsConsulta}
                   pdfTitle="1ª Consulta Odontológica"
@@ -491,6 +514,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
               </div>
             )}
             <div id="dashboard-content-consulta">
+              {visaoLigada ? (
+                <ComparativoEquipes indicador="1ª Consulta Odontológica" resultado={resultadoVisao} visao={visaoAtiva} quad={quadVisao} destaque={filtersConsulta.equipes} />
+              ) : (<>
               <div className="mb-8 grid gap-4 grid-cols-2 lg:grid-cols-6">
                 {isLoadingPatients ? (
                   <>{[...Array(6)].map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}</>
@@ -521,6 +547,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                       oficialData={oficialData}
                     />}
               </div>
+              </>)}
               {resultadosIA.length > 0 && <div className="mb-8"><PrioridadesIA resultados={resultadosIA} resultadosQuadAtual={resultadosQuadAtualIA} indicador="1ª Consulta Odontológica" /></div>}
               {isLoadingPatients ? <Skeleton className="h-96 rounded-xl" /> : <PatientTable patients={filteredPatients} />}
             </div>
@@ -544,6 +571,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                     { value: "CONCLUÍDO",       label: "CONCLUÍDO" },
                   ]}
                   contentId="dashboard-content-tratamento"
+                  extra={seletorVisao}
                   pdfTitle="Tratamento Concluído"
                   pdfFileName="tratamento-concluido"
                   pdfSummaryCards={[
@@ -566,6 +594,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
               </div>
             )}
             <div id="dashboard-content-tratamento">
+              {visaoLigada ? (
+                <ComparativoEquipes indicador="Tratamento Concluído" resultado={resultadoVisao} visao={visaoAtiva} quad={quadVisao} destaque={filtersTratamento.equipes} />
+              ) : (<>
               <div className="mb-8 grid gap-4 grid-cols-2 lg:grid-cols-5">
                 {isLoadingTratamento ? (
                   <>{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}</>
@@ -608,6 +639,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                       oficialData={oficialData}
                     />}
               </div>
+              </>)}
               {resultadosIA.length > 0 && <div className="mb-8"><PrioridadesIA resultados={resultadosIA} resultadosQuadAtual={resultadosQuadAtualIA} indicador="Tratamento Concluído" /></div>}
               {isLoadingTratamento ? <Skeleton className="h-96 rounded-xl" /> : <TratamentoTable patients={filteredTratamento} />}
             </div>
@@ -624,6 +656,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                   filters={filtersTab3}
                   onFiltersChange={setFiltersTab3}
                   contentId="dashboard-content-tab3"
+                  extra={seletorVisao}
                   showMesReferencia={true}
                   mesReferenciaOptions={mesRefOptionsTab3}
                   pdfTitle="Taxa de Exodontias"
@@ -644,6 +677,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
               </div>
             )}
             <div id="dashboard-content-tab3">
+              {visaoLigada ? (
+                <ComparativoEquipes indicador="Taxa de Exodontias" resultado={resultadoVisao} visao={visaoAtiva} quad={quadVisao} destaque={filtersTab3.equipes} />
+              ) : (<>
               <div className="mb-8 grid gap-4 grid-cols-2 lg:grid-cols-5">
                 {isLoadingTab3 ? (
                   <>{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}</>
@@ -672,6 +708,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                       oficialData={oficialData}
                     />}
               </div>
+              </>)}
               {resultadosIA.length > 0 && <div className="mb-8"><PrioridadesIA resultados={resultadosIA} resultadosQuadAtual={resultadosQuadAtualIA} indicador="Taxa de Exodontias" /></div>}
               {isLoadingTab3 ? <Skeleton className="h-96 rounded-xl" /> : <Tab3Table records={filteredTab3} />}
             </div>
@@ -688,6 +725,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                   filters={filtersTab4}
                   onFiltersChange={setFiltersTab4}
                   contentId="dashboard-content-tab4"
+                  extra={seletorVisao}
                   showMesReferencia={true}
                   mesReferenciaOptions={mesRefOptionsTab4}
                   pdfTitle="Escovação Supervisionada"
@@ -711,6 +749,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
               </div>
             )}
             <div id="dashboard-content-tab4">
+              {visaoLigada ? (
+                <ComparativoEquipes indicador="Escovação Supervisionada" resultado={resultadoVisao} visao={visaoAtiva} quad={quadVisao} destaque={filtersTab4.equipes} />
+              ) : (<>
               <div className="mb-8 grid gap-4 grid-cols-2 lg:grid-cols-6">
                 {isLoadingTab4 ? (
                   <>{[...Array(6)].map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}</>
@@ -741,6 +782,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                       oficialData={oficialData}
                     />}
               </div>
+              </>)}
               {resultadosIA.length > 0 && <div className="mb-8"><PrioridadesIA resultados={resultadosIA} resultadosQuadAtual={resultadosQuadAtualIA} indicador="Escovação Supervisionada" /></div>}
               {isLoadingTab4 ? <Skeleton className="h-96 rounded-xl" /> : <Tab4Table patients={filteredTab4} />}
             </div>
@@ -757,6 +799,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                   filters={filtersTab5}
                   onFiltersChange={setFiltersTab5}
                   contentId="dashboard-content-tab5"
+                  extra={seletorVisao}
                   showMesReferencia={true}
                   mesReferenciaOptions={mesRefOptionsTab5}
                   pdfTitle="Procedimentos Odontológicos Preventivos"
@@ -777,6 +820,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
               </div>
             )}
             <div id="dashboard-content-tab5">
+              {visaoLigada ? (
+                <ComparativoEquipes indicador="Proced. Odont. Preventivos" resultado={resultadoVisao} visao={visaoAtiva} quad={quadVisao} destaque={filtersTab5.equipes} />
+              ) : (<>
               <div className="mb-8 grid gap-4 grid-cols-2 lg:grid-cols-5">
                 {isLoadingTab5 ? (
                   <>{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}</>
@@ -817,6 +863,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                       oficialData={oficialData}
                     />}
               </div>
+              </>)}
               {resultadosIA.length > 0 && <div className="mb-8"><PrioridadesIA resultados={resultadosIA} resultadosQuadAtual={resultadosQuadAtualIA} indicador="Proced. Odont. Preventivos" /></div>}
               {isLoadingTab5 ? <Skeleton className="h-96 rounded-xl" /> : <Tab5Table records={filteredTab5} />}
             </div>
@@ -833,6 +880,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                   filters={filtersTab6}
                   onFiltersChange={setFiltersTab6}
                   contentId="dashboard-content-tab6"
+                  extra={seletorVisao}
                   showMesReferencia={true}
                   mesReferenciaOptions={mesRefOptionsTab6}
                   pdfTitle="Tratamento Restaurador Atraumático"
@@ -853,6 +901,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
               </div>
             )}
             <div id="dashboard-content-tab6">
+              {visaoLigada ? (
+                <ComparativoEquipes indicador="Trat. Restaurador Atraumático" resultado={resultadoVisao} visao={visaoAtiva} quad={quadVisao} destaque={filtersTab6.equipes} />
+              ) : (<>
               <div className="mb-8 grid gap-4 grid-cols-2 lg:grid-cols-5">
                 {isLoadingTab6 ? (
                   <>{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}</>
@@ -881,6 +932,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                       oficialData={oficialData}
                     />}
               </div>
+              </>)}
               {resultadosIA.length > 0 && <div className="mb-8"><PrioridadesIA resultados={resultadosIA} resultadosQuadAtual={resultadosQuadAtualIA} indicador="Trat. Restaurador Atraumático" /></div>}
               {isLoadingTab6 ? <Skeleton className="h-96 rounded-xl" /> : <Tab6Table records={filteredTab6} />}
             </div>

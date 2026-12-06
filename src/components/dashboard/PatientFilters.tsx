@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, ReactNode } from "react";
 import { Filter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -39,6 +39,8 @@ interface PatientFiltersProps {
   pdfColumns?: PDFColumn[];
   pdfData?: Record<string, any>[];
   pdfFileName?: string;
+  /** Controle extra exibido junto aos filtros (ex.: visão por equipe). */
+  extra?: ReactNode;
 }
 
 export const PatientFilters = ({
@@ -56,7 +58,8 @@ export const PatientFilters = ({
   pdfSummaryCards = [],
   pdfColumns = [],
   pdfData = [],
-  pdfFileName = "relatorio"
+  pdfFileName = "relatorio",
+  extra,
 }: PatientFiltersProps) => {
   // Usa a base completa (allPatients) para montar as opções, se disponível.
   // Assim as abas que recebem `patients` já filtrado continuam mostrando
@@ -159,6 +162,8 @@ export const PatientFilters = ({
             placeholderAll="Todos os períodos"
             width="w-[230px]"
           />
+
+          {extra}
         </div>
 
         <div className="flex items-center gap-2 shrink-0 ml-auto">
