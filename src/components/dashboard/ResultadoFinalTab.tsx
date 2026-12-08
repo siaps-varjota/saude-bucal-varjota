@@ -623,6 +623,14 @@ const SimulacaoCard = ({
           />
           <InputStepper
             label="+ adicionar"
+            sublabel="exodontias"
+            rawValue={rawExodontias}
+            onRawChange={setRawExodontias}
+            onDecrement={() => setRawExodontias(String(Math.max(0, extraExodontias - 1)))}
+            onIncrement={() => setRawExodontias(String(extraExodontias + 1))}
+          />
+          <InputStepper
+            label="+ adicionar"
             sublabel="escovações"
             rawValue={rawEscovacao}
             onRawChange={setRawEscovacao}
@@ -644,14 +652,6 @@ const SimulacaoCard = ({
             onRawChange={setRawArt}
             onDecrement={() => setRawArt(String(Math.max(0, extraArt - 1)))}
             onIncrement={() => setRawArt(String(extraArt + 1))}
-          />
-          <InputStepper
-            label="+ adicionar"
-            sublabel="exodontias"
-            rawValue={rawExodontias}
-            onRawChange={setRawExodontias}
-            onDecrement={() => setRawExodontias(String(Math.max(0, extraExodontias - 1)))}
-            onIncrement={() => setRawExodontias(String(extraExodontias + 1))}
           />
         </div>
 
