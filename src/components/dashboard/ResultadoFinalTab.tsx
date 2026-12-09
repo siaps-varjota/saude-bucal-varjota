@@ -194,8 +194,25 @@ const MetaQuadrimestreCard = ({
     r: ReturnType<typeof calcFaltamMesAtual> | null,
     agg: number,
     okClass: string,
+    labelMeta: string,
+    ehOtimo: boolean,
   ) => {
     // Mês inalcançável pela média mensal: propõe 100% no mês atual e nos próximos.
+    if (r && r.faltam === null && mesAtual && dd > 0) {
+      // Indicadores em que cada unidade nova também soma no denominador (B5, B6):
+      // o % do mês só se aproxima de 100% sem nunca chegar, então não existe
+      // "faltam p/ 100%". Mostrar (denominador − numerador) aqui dava um número
+      // MENOR que o do Bom, o que não faz sentido.
+      return (
+        <>
+          <p className="text-xs font-medium text-red-600">Inalcançável no período</p>
+          <p className="text-xs font-semibold text-foreground">
+            Mesmo somando atendimentos neste mês{r.mesAberto ? ` (${r.mesAberto})` : ""}, a média não chega a {labelMeta.replace(/^[<>]=?\s*/, "")}.
+          </p>
+          {ehOtimo && <p className="text-xs text-muted-foreground">Foque em garantir o Bom.</p>}
+        </>
+      );
+    }
     if (r && r.faltam === null && mesAtual) {
       const falta100 = Math.max(0, Math.ceil(mesAtual.den - mesAtual.num));
       const restantes = Math.max(1, periodoMeses - (r.idxAberto ?? 0));
@@ -248,11 +265,11 @@ const MetaQuadrimestreCard = ({
       <div className="flex gap-4 items-start">
         <div className="w-[200px] break-words">
           <p className="text-xs font-semibold text-emerald-700">Bom ({thresholds.labelBom})</p>
-          {renderColuna(bom, aggBom, "text-emerald-700")}
+          {renderColuna(bom, aggBom, "text-emerald-700", thresholds.labelBom, false)}
         </div>
         <div className="w-[200px] break-words">
           <p className="text-xs font-semibold text-blue-700">Ótimo ({thresholds.labelOtimo})</p>
-          {renderColuna(otimo, aggOtimo, "text-blue-700")}
+          {renderColuna(otimo, aggOtimo, "text-blue-700", thresholds.labelOtimo, true)}
         </div>
       </div>
       {!semMeses && (
