@@ -1,6 +1,6 @@
 import { limitarPercentualB2 } from "@/lib/b2Percentage";
 import { exodontiaSimulationDeltas } from "@/lib/exodontiaSimulation";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -1503,14 +1503,23 @@ const DetalheRow = ({
 };
 
 // ── Tabela completa por equipe ────────────────────────────────────────────────
+/** id da tabela de resultado de uma equipe (alvo do clique no ranking). */
+const idTabelaEquipe = (nome: string) =>
+  "resultado-" + nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase();
+
 const ResultTable = ({
   result,
   title,
   showMeses,
+  id,
+  destaque = false,
 }: {
   result: EquipeResult;
   title: string;
   showMeses: boolean;
+  /** id do elemento, para o clique no ranking rolar até esta tabela */
+  id?: string;
+  destaque?: boolean;
 }) => {
   const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
 
@@ -1523,7 +1532,7 @@ const ResultTable = ({
   };
 
   return (
-    <Card className="border shadow-md transition-all hover:shadow-xl hover:-translate-y-0.5">
+    <Card id={id} className={`scroll-mt-4 border shadow-md transition-all hover:shadow-xl hover:-translate-y-0.5 ${destaque ? "ring-2 ring-primary ring-offset-2" : ""}`}>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-4 text-lg">
           <Trophy className="h-5 w-5 text-primary" />
@@ -1859,6 +1868,35 @@ export const ResultadoFinalTab = ({
 
   const showMeses = quadrimestre !== "todos";
 
+  // ── Clique no ranking: leva à tabela de resultado da equipe ─────────────────
+  // Se um indicador estiver selecionado, volta para "Todos os Indicadores" (onde
+  // ficam as tabelas por equipe) e rola até a tabela, que fica destacada por 2,5 s.
+  const [alvoEquipe, setAlvoEquipe] = useState<string | null>(null);
+  const [destaqueEquipe, setDestaqueEquipe] = useState<string | null>(null);
+  const irParaEquipe = (nomeEquipe: string) => {
+    setIndicadorFiltro("todos");
+    setAlvoEquipe(nomeEquipe);
+  };
+  useEffect(() => {
+    if (!alvoEquipe) return;
+    const el = document.getElementById(idTabelaEquipe(alvoEquipe));
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    setDestaqueEquipe(alvoEquipe);
+    setAlvoEquipe(null);
+    const t = window.setTimeout(() => setDestaqueEquipe(null), 2500);
+    return () => window.clearTimeout(t);
+  }, [alvoEquipe, indicadorFiltro]);
+  const propsClique = (nomeEquipe: string) => ({
+    role: "button" as const,
+    tabIndex: 0,
+    title: `Ver resultado de ${nomeEquipe} por indicador`,
+    onClick: () => irParaEquipe(nomeEquipe),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); irParaEquipe(nomeEquipe); }
+    },
+  });
+
   // ── Geração de PDF ──────────────────────────────────────────────────────────
   const handleGeneratePDF = async () => {
     toast.info("Gerando PDF...");
@@ -2187,7 +2225,7 @@ export const ResultadoFinalTab = ({
         </div>
 
         <div className="border-b px-4 py-3">
-          <div className="flex items-center justify-between gap-4 rounded-md border border-primary/25 bg-primary/5 px-4 py-2.5 transition-all hover:-translate-y-0.5 hover:shadow-lg">
+          <div {...propsClique(geral.equipe)} className="flex cursor-pointer items-center justify-between gap-4 rounded-md border border-primary/25 bg-primary/5 px-4 py-2.5 transition-all hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             <div>
               <p className="text-[10px] font-bold uppercase text-primary">Resultado Geral</p>
               <p className="text-xs text-muted-foreground">Consolidado das equipes</p>
@@ -2218,7 +2256,7 @@ export const ResultadoFinalTab = ({
 
                 return (
                   <div key={eq.equipe} className="flex min-w-0 flex-1 flex-col">
-                    <div className={`min-h-[138px] rounded-md border bg-card px-3 py-3 text-center transition-all hover:-translate-y-1 hover:shadow-xl ${cardClass}`}>
+                    <div {...propsClique(eq.equipe)} className={`min-h-[138px] cursor-pointer rounded-md border bg-card px-3 py-3 text-center transition-all hover:-translate-y-1 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${cardClass}`}>
                       <div className="mb-1 flex h-7 items-center justify-center">
                         {medal ? <span className="text-xl leading-none">{medal}</span> : <span className="h-6 w-6 rounded-full bg-muted/30" />}
                       </div>
@@ -2244,7 +2282,7 @@ export const ResultadoFinalTab = ({
             const conceito = getConceitoFinal(eq.notaFinal);
             const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : null;
             return (
-              <div key={eq.equipe} className="rounded-md border bg-card p-3 transition-all hover:-translate-y-0.5 hover:shadow-xl">
+              <div key={eq.equipe} {...propsClique(eq.equipe)} className="cursor-pointer rounded-md border bg-card p-3 transition-all hover:-translate-y-0.5 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                 <div className="flex min-h-8 items-start gap-2">
                   <span className="shrink-0 text-xs font-bold text-muted-foreground">{medal ?? `${rank}º`}</span>
                   <p className="line-clamp-2 text-[10px] font-bold leading-4 text-foreground" title={eq.equipe}>{eq.equipe}</p>
@@ -2275,18 +2313,18 @@ export const ResultadoFinalTab = ({
         />
       ) : (
         <>
-          {!equipeSelecionada && <ResultTable result={geral} title="Resultado Geral" showMeses={showMeses} />}
+          {!equipeSelecionada && <ResultTable id={idTabelaEquipe(geral.equipe)} destaque={destaqueEquipe === geral.equipe} result={geral} title="Resultado Geral" showMeses={showMeses} />}
           <div className="space-y-6">
             <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
               <Award className="h-5 w-5" />
               Resultado por Equipe
             </h2>
             {sortedEquipes.map((eq) => (
-              <ResultTable key={eq.equipe} result={eq} title={eq.equipe} showMeses={showMeses} />
+              <ResultTable key={eq.equipe} id={idTabelaEquipe(eq.equipe)} destaque={destaqueEquipe === eq.equipe} result={eq} title={eq.equipe} showMeses={showMeses} />
             ))}
           </div>
           {equipeSelecionada && (
-            <ResultTable result={geral} title="Resultado Geral do Município (comparativo)" showMeses={showMeses} />
+            <ResultTable id={idTabelaEquipe(geral.equipe)} destaque={destaqueEquipe === geral.equipe} result={geral} title="Resultado Geral do Município (comparativo)" showMeses={showMeses} />
           )}
         </>
       )}
