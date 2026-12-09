@@ -1608,11 +1608,14 @@ const IndicadorComparativo = ({
   geral,
   porEquipe,
   showMeses,
+  geralPorUltimo = false,
 }: {
   indicadorNome: string;
   geral: EquipeResult;
   porEquipe: EquipeResult[];
   showMeses: boolean;
+  /** Com uma equipe selecionada, a linha do município vai para o fim, como comparativo. */
+  geralPorUltimo?: boolean;
 }) => {
   const [expandedGeral, setExpandedGeral] = useState(false);
   const [expandedEquipes, setExpandedEquipes] = useState<Set<string>>(new Set());
@@ -1644,6 +1647,48 @@ const IndicadorComparativo = ({
   const hasCruzCard = !!CRUZADO_RELACIONADOS[indicadorNome];
   const geralExpandable = showMeses && (geralInd.mesesDetalhe?.length > 0 || hasMetaCard || hasCruzCard);
 
+  const linhasGeral = (
+    <>
+              {/* ── Linha Geral ── */}
+              <TableRow
+                className={`bg-muted/30 font-semibold ${geralExpandable ? "cursor-pointer hover:bg-muted/40" : ""}`}
+                onClick={() => geralExpandable && setExpandedGeral(v => !v)}
+              >
+                {showMeses && (
+                  <TableCell className="w-8 pr-0">
+                    {geralExpandable
+                      ? (expandedGeral
+                          ? <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                          : <ChevronRight className="h-4 w-4 text-muted-foreground" />)
+                      : null}
+                  </TableCell>
+                )}
+                <TableCell>🏆 {geralPorUltimo ? "Geral do município (comparativo)" : "Geral"}</TableCell>
+                <TableCell className="text-center text-sm">{fmtNum(geralInd.numerador)}</TableCell>
+                <TableCell className="text-center text-sm">{fmtNum(geralInd.denominador)}</TableCell>
+                <TableCell className="text-center">{geralInd.porcentagem.toFixed(2)}%</TableCell>
+                <TableCell className="text-center">
+                  <Badge variant="outline" className={`${CONCEITO_COLORS[geralInd.conceito]} text-xs`}>
+                    {CONCEITO_LABELS[geralInd.conceito]}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-center">{NOTA_SCORE[geralInd.conceito]}</TableCell>
+                <TableCell className="text-center font-semibold">
+                  {geralInd.notaFinal.toFixed(2).replace(".", ",")}
+                </TableCell>
+              </TableRow>
+
+              {geralExpandable && expandedGeral && (
+                <DetalheRow
+                  ind={geralInd}
+                  colSpan={showMeses ? 8 : 7}
+                  cardMinWidth="80px"
+                  todosIndicadores={geral.indicadores}
+                />
+              )}
+    </>
+  );
+
   return (
     <Card className="border shadow-md transition-all hover:shadow-xl hover:-translate-y-0.5">
       <CardHeader className="pb-3">
@@ -1668,43 +1713,7 @@ const IndicadorComparativo = ({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {/* ── Linha Geral ── */}
-              <TableRow
-                className={`bg-muted/30 font-semibold ${geralExpandable ? "cursor-pointer hover:bg-muted/40" : ""}`}
-                onClick={() => geralExpandable && setExpandedGeral(v => !v)}
-              >
-                {showMeses && (
-                  <TableCell className="w-8 pr-0">
-                    {geralExpandable
-                      ? (expandedGeral
-                          ? <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                          : <ChevronRight className="h-4 w-4 text-muted-foreground" />)
-                      : null}
-                  </TableCell>
-                )}
-                <TableCell>🏆 Geral</TableCell>
-                <TableCell className="text-center text-sm">{fmtNum(geralInd.numerador)}</TableCell>
-                <TableCell className="text-center text-sm">{fmtNum(geralInd.denominador)}</TableCell>
-                <TableCell className="text-center">{geralInd.porcentagem.toFixed(2)}%</TableCell>
-                <TableCell className="text-center">
-                  <Badge variant="outline" className={`${CONCEITO_COLORS[geralInd.conceito]} text-xs`}>
-                    {CONCEITO_LABELS[geralInd.conceito]}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-center">{NOTA_SCORE[geralInd.conceito]}</TableCell>
-                <TableCell className="text-center font-semibold">
-                  {geralInd.notaFinal.toFixed(2).replace(".", ",")}
-                </TableCell>
-              </TableRow>
-
-              {geralExpandable && expandedGeral && (
-                <DetalheRow
-                  ind={geralInd}
-                  colSpan={showMeses ? 8 : 7}
-                  cardMinWidth="80px"
-                  todosIndicadores={geral.indicadores}
-                />
-              )}
+              {!geralPorUltimo && linhasGeral}
 
               {/* ── Linhas por equipe ── */}
               {equipeRows.map(({ equipe, ind }, idx) => {
@@ -1754,6 +1763,7 @@ const IndicadorComparativo = ({
                   </>
                 );
               })}
+              {geralPorUltimo && linhasGeral}
             </TableBody>
           </Table>
         </div>
@@ -1792,6 +1802,10 @@ export const ResultadoFinalTab = ({
       ),
     [porEquipe]
   );
+
+  // Com uma equipe selecionada, a prioridade é o resultado dela: o Geral do
+  // município vai para baixo, só como comparativo.
+  const equipeSelecionada = equipe !== "all";
 
   const podiumEquipes = useMemo(
     () => [3, 1, 0, 2, 4].flatMap((index) => {
@@ -1971,10 +1985,16 @@ export const ResultadoFinalTab = ({
           ? porEquipe.filter(e => e.equipe === equipe)
           : [...porEquipe].sort((a, b) => b.notaFinal - a.notaFinal);
 
-      const resultsList = [
-        { label: "Geral", result: geral },
-        ...equipesList.map(e => ({ label: e.equipe, result: e })),
-      ];
+      // Com uma equipe selecionada, a tabela dela vem primeiro e o Geral do
+      // município fica no fim, como comparativo (mesma ordem da tela).
+      const geralItem = {
+        label: equipe !== "all" ? "Geral do município (comparativo)" : "Geral",
+        result: geral,
+      };
+      const equipesItens = equipesList.map(e => ({ label: e.equipe, result: e }));
+      const resultsList = equipe !== "all"
+        ? [...equipesItens, geralItem]
+        : [geralItem, ...equipesItens];
 
       for (const { label, result } of resultsList) {
         const pageH  = 210;
@@ -2208,10 +2228,11 @@ export const ResultadoFinalTab = ({
           geral={geral}
           porEquipe={sortedEquipes}
           showMeses={showMeses}
+          geralPorUltimo={equipeSelecionada}
         />
       ) : (
         <>
-          <ResultTable result={geral} title="Resultado Geral" showMeses={showMeses} />
+          {!equipeSelecionada && <ResultTable result={geral} title="Resultado Geral" showMeses={showMeses} />}
           <div className="space-y-6">
             <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
               <Award className="h-5 w-5" />
@@ -2221,6 +2242,9 @@ export const ResultadoFinalTab = ({
               <ResultTable key={eq.equipe} result={eq} title={eq.equipe} showMeses={showMeses} />
             ))}
           </div>
+          {equipeSelecionada && (
+            <ResultTable result={geral} title="Resultado Geral do Município (comparativo)" showMeses={showMeses} />
+          )}
         </>
       )}
 
