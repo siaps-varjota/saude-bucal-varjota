@@ -104,7 +104,9 @@ const ResultadoFinalWrapper = ({
   const resultadoFinal = useResultadoFinal(
     patients, tratamentoPatients, tab3Patients,
     tab4Patients, tab5Patients, tab6Patients,
-    quadrimestre, equipeResultado, denominadorB1Data,
+    // Calcula sempre todas as equipes: o filtro de equipe só restringe o que
+    // aparece, e assim a posição no ranking continua sendo a real.
+    quadrimestre, "all", denominadorB1Data,
     oficialData, mesesFiltro,
   );
 
@@ -112,13 +114,10 @@ const ResultadoFinalWrapper = ({
   // não têm dados suficientes para serem retornadas pela lógica de resultados.
   const chaveEquipe = (nome: string) =>
     nome.replace(/^ESF\b/i, "ESB").trim().toLocaleUpperCase("pt-BR");
-  const porEquipeCompleto = useMemo(() => {
+  const porEquipeTodas = useMemo(() => {
     const resultadosPorEquipe = new Map(
       resultadoFinal.porEquipe.map((resultado) => [chaveEquipe(resultado.equipe), resultado]),
     );
-    const equipesVisiveis = equipeResultado === "all"
-      ? equipeOptions
-      : equipeOptions.filter((equipe) => chaveEquipe(equipe) === chaveEquipe(equipeResultado));
     const indicadoresSemDados = resultadoFinal.geral.indicadores.map((indicador) => ({
       ...indicador,
       numerador: 0,
@@ -133,7 +132,7 @@ const ResultadoFinalWrapper = ({
       fonte: "preliminar" as const,
     }));
 
-    return equipesVisiveis
+    return equipeOptions
       .map((equipe) => resultadosPorEquipe.get(chaveEquipe(equipe)) ?? ({
         equipe,
         indicadores: indicadoresSemDados,
@@ -141,12 +140,20 @@ const ResultadoFinalWrapper = ({
         desempate: 0,
       }))
       .sort((a, b) => a.equipe.localeCompare(b.equipe, "pt-BR"));
-  }, [resultadoFinal.porEquipe, resultadoFinal.geral.indicadores, equipeOptions, equipeResultado]);
+  }, [resultadoFinal.porEquipe, resultadoFinal.geral.indicadores, equipeOptions]);
+
+  const porEquipeCompleto = useMemo(
+    () => equipeResultado === "all"
+      ? porEquipeTodas
+      : porEquipeTodas.filter((r) => chaveEquipe(r.equipe) === chaveEquipe(equipeResultado)),
+    [porEquipeTodas, equipeResultado],
+  );
 
   return (
     <ResultadoFinalTab
       geral={resultadoFinal.geral}
       porEquipe={porEquipeCompleto}
+      todasEquipes={porEquipeTodas}
       quadrimestre={quadrimestre}
       onQuadrimestreChange={onQuadrimestreChange}
       equipe={equipeResultado}

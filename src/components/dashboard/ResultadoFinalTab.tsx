@@ -24,6 +24,8 @@ import { MesReferenciaMultiSelect } from "./MesReferenciaMultiSelect";
 interface ResultadoFinalTabProps {
   geral: EquipeResult;
   porEquipe: EquipeResult[];
+  /** Todas as equipes, sem o filtro: base da posição real no ranking. */
+  todasEquipes?: EquipeResult[];
   quadrimestre: Quadrimestre;
   onQuadrimestreChange: (q: Quadrimestre) => void;
   equipe: string;
@@ -1609,10 +1611,13 @@ const IndicadorComparativo = ({
   porEquipe,
   showMeses,
   geralPorUltimo = false,
+  todasEquipes,
 }: {
   indicadorNome: string;
   geral: EquipeResult;
   porEquipe: EquipeResult[];
+  /** Todas as equipes, sem o filtro: base da posição real (#N) no indicador. */
+  todasEquipes?: EquipeResult[];
   showMeses: boolean;
   /** Com uma equipe selecionada, a linha do município vai para o fim, como comparativo. */
   geralPorUltimo?: boolean;
@@ -1634,14 +1639,23 @@ const IndicadorComparativo = ({
   const geralInd = getInd(geral);
   if (!geralInd) return null;
 
-  const equipeRows = porEquipe
-    .map((eq, idx) => ({ equipe: eq.equipe, ind: getInd(eq), rank: idx + 1 }))
-    .filter((r): r is { equipe: string; ind: IndicadorResult; rank: number } => !!r.ind)
+  const CONCEITO_ORDER: Record<string, number> = { otimo: 0, bom: 1, suficiente: 2, regular: 3, none: 4 };
+  const ordenarLinhas = (lista: EquipeResult[]) => lista
+    .map((eq) => ({ equipe: eq.equipe, ind: getInd(eq) }))
+    .filter((r): r is { equipe: string; ind: IndicadorResult } => !!r.ind)
     .sort((a, b) => {
-      const CONCEITO_ORDER: Record<string, number> = { otimo: 0, bom: 1, suficiente: 2, regular: 3, none: 4 };
       const cc = (CONCEITO_ORDER[a.ind.conceito] ?? 4) - (CONCEITO_ORDER[b.ind.conceito] ?? 4);
       return cc !== 0 ? cc : b.ind.porcentagem - a.ind.porcentagem;
     });
+
+  // Posição real no indicador, entre TODAS as equipes (não só as filtradas).
+  const posicaoReal = new Map(
+    ordenarLinhas(todasEquipes ?? porEquipe).map((r, i) => [r.equipe, i + 1]),
+  );
+  const equipeRows = ordenarLinhas(porEquipe).map((r, idx) => ({
+    ...r,
+    rank: posicaoReal.get(r.equipe) ?? idx + 1,
+  }));
 
   const hasMetaCard = !!META_THRESHOLDS[indicadorNome];
   const hasCruzCard = !!CRUZADO_RELACIONADOS[indicadorNome];
@@ -1716,7 +1730,7 @@ const IndicadorComparativo = ({
               {!geralPorUltimo && linhasGeral}
 
               {/* ── Linhas por equipe ── */}
-              {equipeRows.map(({ equipe, ind }, idx) => {
+              {equipeRows.map(({ equipe, ind, rank }) => {
                 const isExpandable = showMeses && (ind.mesesDetalhe?.length > 0 || hasMetaCard || hasCruzCard);
                 const isExpanded   = expandedEquipes.has(equipe);
 
@@ -1736,7 +1750,7 @@ const IndicadorComparativo = ({
                             : null}
                         </TableCell>
                       )}
-                      <TableCell className="font-medium">#{idx + 1} {equipe}</TableCell>
+                      <TableCell className="font-medium">#{rank} {equipe}</TableCell>
                       <TableCell className="text-center text-sm">{fmtNum(ind.numerador)}</TableCell>
                       <TableCell className="text-center text-sm">{fmtNum(ind.denominador)}</TableCell>
                       <TableCell className="text-center">{ind.porcentagem.toFixed(2)}%</TableCell>
@@ -1776,6 +1790,7 @@ const IndicadorComparativo = ({
 export const ResultadoFinalTab = ({
   geral,
   porEquipe,
+  todasEquipes,
   quadrimestre,
   onQuadrimestreChange,
   equipe,
@@ -1807,12 +1822,22 @@ export const ResultadoFinalTab = ({
   // município vai para baixo, só como comparativo.
   const equipeSelecionada = equipe !== "all";
 
+  // Posição real de cada equipe no ranking de TODAS as equipes. Com o filtro
+  // de equipe, a selecionada mantém a posição dela (ex.: 4º), e não vira 1º.
+  const posicaoReal = useMemo(() => {
+    const base = [...(todasEquipes ?? porEquipe)].sort(
+      (a, b) => b.notaFinal - a.notaFinal || b.desempate - a.desempate
+    );
+    return new Map(base.map((eq, i) => [eq.equipe, i + 1]));
+  }, [todasEquipes, porEquipe]);
+  const rankDe = (eq: EquipeResult, fallback: number) => posicaoReal.get(eq.equipe) ?? fallback;
+
   const podiumEquipes = useMemo(
     () => [3, 1, 0, 2, 4].flatMap((index) => {
       const equipe = sortedEquipes[index];
-      return equipe ? [{ equipe, rank: index + 1 }] : [];
+      return equipe ? [{ equipe, rank: posicaoReal.get(equipe.equipe) ?? index + 1 }] : [];
     }),
-    [sortedEquipes]
+    [sortedEquipes, posicaoReal]
   );
 
   const showMeses = quadrimestre !== "todos";
@@ -1919,7 +1944,7 @@ export const ResultadoFinalTab = ({
         { label: "Geral", nota: geral.notaFinal, isGeral: true, rank: 0 },
         ...[...porEquipe]
           .sort((a, b) => b.notaFinal - a.notaFinal)
-          .map((eq, i) => ({ label: eq.equipe, nota: eq.notaFinal, isGeral: false, rank: i + 1 })),
+          .map((eq, i) => ({ label: eq.equipe, nota: eq.notaFinal, isGeral: false, rank: rankDe(eq, i + 1) })),
       ];
 
       const gap    = 2;
@@ -2198,7 +2223,7 @@ export const ResultadoFinalTab = ({
 
         <div className="grid grid-cols-1 gap-2 border-t p-4 sm:grid-cols-2 xl:grid-cols-5">
           {sortedEquipes.map((eq, idx) => {
-            const rank = idx + 1;
+            const rank = rankDe(eq, idx + 1);
             const conceito = getConceitoFinal(eq.notaFinal);
             const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : null;
             return (
@@ -2227,6 +2252,7 @@ export const ResultadoFinalTab = ({
           indicadorNome={indicadorFiltro}
           geral={geral}
           porEquipe={sortedEquipes}
+          todasEquipes={todasEquipes}
           showMeses={showMeses}
           geralPorUltimo={equipeSelecionada}
         />
