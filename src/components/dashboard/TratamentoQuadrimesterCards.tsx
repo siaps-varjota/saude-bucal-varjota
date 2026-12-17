@@ -8,11 +8,16 @@ import { Calendar } from "lucide-react";
 import { FonteBadge } from "@/components/dashboard/FonteBadge";
 import { OficialData, makeOficialKey, normalizeMes } from "@/hooks/useOficialData";
 import { FonteDado } from "@/hooks/useOficialMerge";
+import { DadosMensais, somarMes } from "@/lib/dadosMensais";
 
 interface TratamentoQuadrimesterCardsProps {
-  patients: TratamentoPatient[];
-  allPatients: TratamentoPatient[];
-  totalComConsulta: number;
+  /** Lista B2: não entra mais na contagem (numerador e denominador vêm das abas mensais). */
+  patients?: TratamentoPatient[];
+  allPatients?: TratamentoPatient[];
+  totalComConsulta?: number;
+  dadosMensais?: DadosMensais;
+  /** Equipes filtradas ([] = todas). */
+  equipes?: string[];
   quadrimestres?: string[];
   mesReferencia?: string[];
   equipe?: string;
@@ -102,8 +107,8 @@ const resolveMonthB2 = (
 };
 
 export const TratamentoQuadrimesterCards = ({
-  patients,
-  allPatients,           // ← agora desestruturado
+  dadosMensais,
+  equipes = [],
   quadrimestres = [],
   mesReferencia = [],
   equipe = "all",
@@ -151,23 +156,12 @@ export const TratamentoQuadrimesterCards = ({
 
       for (let m = startMonth; m <= actualEndMonth; m++) {
         const monthDate = new Date(targetYear, m, 1);
-        const mStart    = startOfMonth(monthDate);
-        const mEnd      = endOfMonth(monthDate);
-
-        // Denominador: pacientes com primeiraConsulta neste mês (sem mudança)
-        const prelDen = patients.filter(p =>
-          !!p.primeiraConsulta &&
-          p.primeiraConsulta !== "-" &&
-          p.primeiraConsulta.trim() !== "" &&
-          inPeriod(p.primeiraConsulta, mStart, mEnd, mesReferencia, containsMes)
-        ).length;
-
-        // Numerador: pacientes com status "Concluído" cuja data de conclusão
-        // cai neste mês (independente de quando foi a primeira consulta)
-        const prelNum = allPatients.filter(p => {
-          if (p.comTratamentoConcluido !== "Concluído") return false;
-          return inPeriod(p.tratamentoConcluido, mStart, mEnd, mesReferencia, containsMes);
-        }).length;
+        // Numerador e denominador B2 da aba mensal da planilha
+        const monthKey  = format(monthDate, "MM/yyyy");
+        const foraDoMes = containsMes && mesReferencia.length > 0 && !mesReferencia.includes(monthKey);
+        const mensal    = somarMes(dadosMensais, monthKey, equipes);
+        const prelDen   = foraDoMes ? 0 : mensal.denB2;
+        const prelNum   = foraDoMes ? 0 : mensal.numB2;
 
         const resolved = resolveMonthB2(monthDate, prelNum, prelDen, equipe, oficialData?.index);
         totalNum += resolved.num;
@@ -199,7 +193,8 @@ export const TratamentoQuadrimesterCards = ({
     }
 
     return result;
-  }, [patients, allPatients, mesReferencia, equipe, oficialData]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dadosMensais, equipes.join("|"), mesReferencia, equipe, oficialData]);
 
   const visibleCards = quadrimestres.length > 0
     ? quadrimesterData.filter(q => quadrimestres.includes(q.quadKey))

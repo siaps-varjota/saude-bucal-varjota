@@ -11,6 +11,7 @@ import { Tab6Record } from "@/hooks/useTab6Data";
 import { Quadrimestre, QUADRIMESTRE_OPTIONS_SEM_TODOS } from "@/hooks/useQuadrimesterFilter";
 import { OficialData, makeOficialKey, normalizeMes, normalizeEquipe } from "@/hooks/useOficialData";
 import { pontosDesempateIndicador, normalizarIndicador, IndicadorKey } from "@/lib/desempateScore";
+import { DadosMensais, somarMes } from "@/lib/dadosMensais";
 
 const parseDate = (val: string): Date | null => {
   if (!val || val === "-" || val.trim() === "") return null;
@@ -279,15 +280,17 @@ const skipMes = (m: number, year: number, mf?: string[]) =>
   !!mf && mf.length > 0 && !mf.includes(mesKey(m, year));
 
 // ── calcB1 ────────────────────────────────────────────────────────────────────
+// Numerador: aba mensal da planilha (B1 Numerador). A "B1 LISTA" não entra na conta.
+// Denominador: aba DENOMINADOR (população da equipe), ou o oficial do SIAPS.
 function calcB1(
-  allPatients: Patient[],
+  dadosMensais: DadosMensais | undefined,
   quad: Quadrimestre,
   denominadorExterno: number,
   equipe?: string,
   oficialData?: OficialData,
   mesesFiltro?: string[],
 ): RawCalc {
-  const source = equipe ? allPatients.filter((p) => equipeMatch(p.equipe, equipe)) : allPatients;
+  const equipes = equipe ? [equipe] : [];
   if (denominadorExterno === 0) return { numerador: 0, denominador: 0, porcentagem: 0, mesesDetalhe: [] };
 
   const now = new Date();
@@ -295,7 +298,8 @@ function calcB1(
   const currentMonth = now.getMonth();
 
   if (quad === "todos") {
-    const totalConsultas = source.filter(p => parseDate(p.primeiraConsulta)).length;
+    let totalConsultas = 0;
+    dadosMensais?.meses.forEach((mes) => { totalConsultas += somarMes(dadosMensais, mes, equipes).numB1; });
     return {
       numerador: totalConsultas,
       denominador: denominadorExterno,
@@ -316,14 +320,12 @@ function calcB1(
     if (!isCurrentOrPast) return;
     if (skipMes(m, year, mesesFiltro)) return;
 
-    const prelCount = source.filter((p) => {
-      const d = parseDate(p.primeiraConsulta);
-      return d && getMonth(d) === m && getYear(d) === year;
-    }).length;
-
     const oficial = equipe ? resolveOficialMes(m, year, equipe, "B1", oficialData?.index) : null;
     const isOficial = !!oficial;
-    const count = isOficial ? oficial!.num : prelCount;
+    const mensal = somarMes(dadosMensais, mesKey(m, year), equipes);
+    // Mês sem aba mensal e sem oficial: não há dado para contar.
+    if (!isOficial && !mensal.temDado) return;
+    const count = isOficial ? oficial!.num : mensal.numB1;
     const den   = isOficial ? oficial!.den  : denominadorExterno;
 
     if (!isOficial) todosMesesOficiais = false;
@@ -357,25 +359,27 @@ function calcB1(
 }
 
 // ── calcB2 ────────────────────────────────────────────────────────────────────
+// Numerador e denominador: aba mensal da planilha (B2 Numerador / B2 Denominador),
+// ou o oficial do SIAPS. A "B2 LISTA" não entra na conta.
 function calcB2(
-  tratamento: TratamentoPatient[],
+  dadosMensais: DadosMensais | undefined,
   quad: Quadrimestre,
   equipe?: string,
   oficialData?: OficialData,
   mesesFiltro?: string[],
 ): RawCalc {
-  const source = equipe ? tratamento.filter((p) => equipeMatch(p.equipe, equipe)) : tratamento;
+  const equipes = equipe ? [equipe] : [];
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth();
 
   if (quad === "todos") {
-    // Denominador: todos com primeiraConsulta válida
-    const sumCons = source.filter(p => !!parseDate(p.primeiraConsulta)).length;
-    // Numerador: pacientes com status "Concluído" e data de conclusão válida
-    const sumTrat = source.filter(p =>
-      p.comTratamentoConcluido === "Concluído" && !!parseDate(p.tratamentoConcluido)
-    ).length;
+    let sumTrat = 0, sumCons = 0;
+    dadosMensais?.meses.forEach((mes) => {
+      const s = somarMes(dadosMensais, mes, equipes);
+      sumTrat += s.numB2;
+      sumCons += s.denB2;
+    });
     return {
       numerador: sumTrat,
       denominador: sumCons,
@@ -396,23 +400,12 @@ function calcB2(
     if (!isCurrentOrPast) return;
     if (skipMes(m, year, mesesFiltro)) return;
 
-    // Denominador: pacientes com primeiraConsulta no mês
-    const mCons = source.filter(p => {
-      const d = parseDate(p.primeiraConsulta);
-      return d && getMonth(d) === m && getYear(d) === year;
-    }).length;
-
-    // Numerador: pacientes com status "Concluído" cuja data de conclusão é deste mês
-    const mTrat = source.filter(p => {
-      if (p.comTratamentoConcluido !== "Concluído") return false;
-      const d = parseDate(p.tratamentoConcluido);
-      return d && getMonth(d) === m && getYear(d) === year;
-    }).length;
-
     const oficial = equipe ? resolveOficialMes(m, year, equipe, "B2", oficialData?.index) : null;
     const isOficial = !!oficial;
-    const trat = isOficial ? oficial!.num : mTrat;
-    const cons = isOficial ? oficial!.den  : mCons;
+    const mensal = somarMes(dadosMensais, mesKey(m, year), equipes);
+    if (!isOficial && !mensal.temDado) return;
+    const trat = isOficial ? oficial!.num : mensal.numB2;
+    const cons = isOficial ? oficial!.den  : mensal.denB2;
 
     if (!isOficial) todosMesesOficiais = false;
     sumTrat += trat;
@@ -768,6 +761,7 @@ export function calcularResultadoFinal(
   denominadorB1: { porEquipe: Record<string, number>; total: number },
   oficialData?: OficialData,
   mesesFiltro: string[] = [],
+  dadosMensais?: DadosMensais,
 ) {
   const findDenomB1 = (eq: string): number => {
     const normalized = normalizeEquipeLocal(eq);
@@ -791,8 +785,8 @@ export function calcularResultadoFinal(
 
   const porEquipe: EquipeResult[] = equipes.map((equipe) => {
     const denomB1 = findDenomB1(equipe);
-    const rawB1 = calcB1(patients, quad, denomB1, equipe, oficialData, mf);
-    const rawB2 = calcB2(tratamento, quad, equipe, oficialData, mf);
+    const rawB1 = calcB1(dadosMensais, quad, denomB1, equipe, oficialData, mf);
+    const rawB2 = calcB2(dadosMensais, quad, equipe, oficialData, mf);
     const indicadores = [
       buildIndicador("B1", rawB1),
       buildIndicador("B2", rawB2),
@@ -818,8 +812,8 @@ export function calcularResultadoFinal(
 
   const buildGeral = (eq?: string) => {
     const denomB1 = eq ? findDenomB1(eq) : denominadorB1.total;
-    const rawB1 = calcB1(patients, quad, denomB1, eq, oficialData, mf);
-    const rawB2 = calcB2(tratamento, quad, eq, oficialData, mf);
+    const rawB1 = calcB1(dadosMensais, quad, denomB1, eq, oficialData, mf);
+    const rawB2 = calcB2(dadosMensais, quad, eq, oficialData, mf);
     return [
       buildIndicador("B1", rawB1),
       buildIndicador("B2", rawB2),
@@ -864,12 +858,13 @@ export function useResultadoFinal(
   denominadorB1: { porEquipe: Record<string, number>; total: number },
   oficialData?: OficialData,
   mesesFiltro: string[] = [],
+  dadosMensais?: DadosMensais,
 ) {
   const mesesKey = mesesFiltro.join("|");
   return useMemo(
-    () => calcularResultadoFinal(patients, tratamento, tab3, tab4, tab5, tab6, quad, equipeFilter, denominadorB1, oficialData, mesesFiltro),
+    () => calcularResultadoFinal(patients, tratamento, tab3, tab4, tab5, tab6, quad, equipeFilter, denominadorB1, oficialData, mesesFiltro, dadosMensais),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [patients, tratamento, tab3, tab4, tab5, tab6, quad, equipeFilter, denominadorB1, oficialData, mesesKey],
+    [patients, tratamento, tab3, tab4, tab5, tab6, quad, equipeFilter, denominadorB1, oficialData, mesesKey, dadosMensais],
   );
 }
 
@@ -885,10 +880,10 @@ export const conceitoPorIndicador = (label: string, pct: number): Conceito =>
 export function resultadoComTodosOsMeses(
   ...args: Parameters<typeof calcularResultadoFinal>
 ): EquipeResult[] {
-  const [p, t, t3, t4, t5, t6, , eq, den, of] = args;
-  const base = calcularResultadoFinal(p, t, t3, t4, t5, t6, "todos", eq, den, of, []).porEquipe;
+  const [p, t, t3, t4, t5, t6, , eq, den, of, , dm] = args;
+  const base = calcularResultadoFinal(p, t, t3, t4, t5, t6, "todos", eq, den, of, [], dm).porEquipe;
   const quads = QUADRIMESTRE_OPTIONS_SEM_TODOS.map(q =>
-    calcularResultadoFinal(p, t, t3, t4, t5, t6, q.value as Quadrimestre, eq, den, of, []).porEquipe);
+    calcularResultadoFinal(p, t, t3, t4, t5, t6, q.value as Quadrimestre, eq, den, of, [], dm).porEquipe);
   return base.map(r => ({
     ...r,
     indicadores: r.indicadores.map(i => {

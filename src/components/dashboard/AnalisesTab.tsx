@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MultiSelect } from "@/components/dashboard/MultiSelect";
 import { Filter } from "lucide-react";
 import { Quadrimestre, QUADRIMESTRE_OPTIONS_SEM_TODOS, getQuadrimestreAtual } from "@/hooks/useQuadrimesterFilter";
+import { DadosMensais } from "@/lib/dadosMensais";
 import { calcularResultadoFinal as computeResultadoFinal, resultadoComTodosOsMeses, EquipeResult } from "@/hooks/useResultadoFinal";
 import { Patient } from "@/hooks/usePatientData";
 import { TratamentoPatient } from "@/hooks/useTratamentoData";
@@ -28,6 +29,7 @@ interface AnalisesTabProps {
   denominadorB1Data: { porEquipe: Record<string, number>; total: number };
   equipeOptions: string[];
   oficialData?: OficialData;
+  dadosMensais?: DadosMensais;
 }
 
 interface ParetoRow {
@@ -40,7 +42,7 @@ interface ParetoRow {
 
 export const AnalisesTab = ({
   patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients,
-  denominadorB1Data, equipeOptions, oficialData,
+  denominadorB1Data, equipeOptions, oficialData, dadosMensais,
 }: AnalisesTabProps) => {
   const [equipes, setEquipes] = useState<string[]>([]);
   const [quads, setQuads] = useState<Quadrimestre[]>([]);
@@ -53,27 +55,27 @@ export const AnalisesTab = ({
     return lista.flatMap((q) =>
       computeResultadoFinal(
         patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients,
-        q, "all", denominadorB1Data, oficialData, [],
+        q, "all", denominadorB1Data, oficialData, [], dadosMensais,
       ).porEquipe,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, quads]);
+  }, [patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais, quads]);
 
   // Todos os meses disponíveis, para a análise por IA
   const resultadosTodos = useMemo(() => resultadoComTodosOsMeses(
     patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients,
-    "todos", "all", denominadorB1Data, oficialData, [],
+    "todos", "all", denominadorB1Data, oficialData, [], dadosMensais,
   ),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData]);
+  [patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais]);
 
   // Quadrimestre em andamento: base das pendências e da estratégia de fim de mês na análise por IA
   const resultadosQuadAtual = useMemo(() => computeResultadoFinal(
     patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients,
-    getQuadrimestreAtual(), "all", denominadorB1Data, oficialData, [],
+    getQuadrimestreAtual(), "all", denominadorB1Data, oficialData, [], dadosMensais,
   ).porEquipe,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData]);
+  [patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais]);
 
   // Meses disponíveis (restritos aos quadrimestres escolhidos, se houver)
   const mesOptions = useMemo(() => {

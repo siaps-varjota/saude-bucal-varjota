@@ -6,9 +6,14 @@ import { parse } from "@/lib/fastParse";
 import { ptBR } from "date-fns/locale";
 import { FonteBadge } from "@/components/dashboard/FonteBadge";
 import { OficialData, makeOficialKey, normalizeMes } from "@/hooks/useOficialData";
+import { DadosMensais, somarMes } from "@/lib/dadosMensais";
 
 interface MonthlyCardsProps {
-  patients: Patient[];
+  /** Lista de pacientes: não entra mais na contagem (o numerador vem das abas mensais). */
+  patients?: Patient[];
+  dadosMensais?: DadosMensais;
+  /** Equipes filtradas ([] = todas). */
+  equipes?: string[];
   totalPatients: number;
   quadrimestre?: string;
   mesReferencia?: string[];
@@ -76,7 +81,8 @@ const getScoreStyles = (category: ScoreCategory) => {
 };
 
 export const MonthlyCards = ({
-  patients,
+  dadosMensais,
+  equipes = [],
   totalPatients,
   quadrimestre = "todos",
   mesReferencia = [],
@@ -97,21 +103,12 @@ export const MonthlyCards = ({
     ? last12Months.filter(m => m.date.getFullYear() === quadYear && quadMonths.includes(m.date.getMonth()))
     : last12Months;
 
-  // Contagem preliminar por mês
-  const monthCounts = new Map<string, number>();
-  patients.forEach((patient) => {
-    const consultaDate = parseConsultaDate(patient.primeiraConsulta);
-    if (consultaDate) {
-      const key = getMonthYearKey(consultaDate);
-      monthCounts.set(key, (monthCounts.get(key) || 0) + 1);
-    }
-  });
-
   return (
     <div className="space-y-4">
       <div className={`grid gap-3 ${filteredMonths.length <= 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12"}`}>
         {filteredMonths.map((month) => {
-          const prelCount = monthCounts.get(month.key) || 0;
+          // Preliminar: numerador B1 da aba mensal da planilha
+          const prelCount = somarMes(dadosMensais, month.key, equipes).numB1;
 
           // ── Merge oficial vs preliminar ──────────────────────────────────
           const mesNorm = normalizeMes(month.key) ?? month.key;
