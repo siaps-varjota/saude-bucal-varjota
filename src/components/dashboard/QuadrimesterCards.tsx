@@ -7,9 +7,14 @@ import { FonteBadge } from "@/components/dashboard/FonteBadge";
 import { OficialData, makeOficialKey, normalizeMes } from "@/hooks/useOficialData";
 import { FonteDado } from "@/hooks/useOficialMerge";
 import { MetaMesAtualCard } from "@/components/dashboard/MetaMesAtualCard";
+import { DadosMensais, somarMes } from "@/lib/dadosMensais";
 
 interface QuadrimesterCardsProps {
-  patients: Patient[];
+  /** Lista de pacientes: não entra mais na contagem (o numerador vem das abas mensais). */
+  patients?: Patient[];
+  dadosMensais?: DadosMensais;
+  /** Equipes filtradas ([] = todas). */
+  equipes?: string[];
   totalPatients: number;
   quadrimestres?: string[]; // [] = mostra padrão (2 últimos)
   equipe?: string;
@@ -88,7 +93,8 @@ const resolveMonth = (
 };
 
 export const QuadrimesterCards = ({
-  patients,
+  dadosMensais,
+  equipes = [],
   totalPatients,
   quadrimestres = [],
   equipe = "all",
@@ -132,11 +138,8 @@ export const QuadrimesterCards = ({
 
       const monthDate = new Date(q.year, m, 1);
 
-      // Preliminar: conta pacientes com consulta neste mês
-      const prelNum = patients.filter(p => {
-        const d = parseConsultaDate(p.primeiraConsulta);
-        return d && getYear(d) === q.year && getMonth(d) === m;
-      }).length;
+      // Preliminar: numerador B1 da aba mensal da planilha
+      const prelNum = somarMes(dadosMensais, format(monthDate, "MM/yyyy"), equipes).numB1;
       const prelDen = totalPatients;
 
       const resolved = resolveMonth(monthDate, prelNum, prelDen, equipe, oficialData?.index);

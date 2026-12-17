@@ -9,10 +9,15 @@ import { Card } from "@/components/ui/card";
 import { Calendar } from "lucide-react";
 import { FonteBadge } from "@/components/dashboard/FonteBadge";
 import { OficialData, makeOficialKey, normalizeMes } from "@/hooks/useOficialData";
+import { DadosMensais, somarMes } from "@/lib/dadosMensais";
 
 interface TratamentoMonthlyCardsProps {
-  patients: TratamentoPatient[];
-  allPatients: TratamentoPatient[];
+  /** Lista B2: não entra mais na contagem (numerador e denominador vêm das abas mensais). */
+  patients?: TratamentoPatient[];
+  allPatients?: TratamentoPatient[];
+  dadosMensais?: DadosMensais;
+  /** Equipes filtradas ([] = todas). */
+  equipes?: string[];
   quadrimestre?: string;
   mesReferencia?: string[];
   equipe?: string;
@@ -76,8 +81,8 @@ const getScoreStyles = (category: ScoreCategory) => {
 };
 
 export const TratamentoMonthlyCards = ({
-  patients,
-  allPatients,
+  dadosMensais,
+  equipes = [],
   quadrimestre = "todos",
   mesReferencia = [],
   equipe = "all",
@@ -101,19 +106,10 @@ export const TratamentoMonthlyCards = ({
       const monthKey = format(month, "MM/yyyy");
       const label    = format(month, "MMM/yy", { locale: ptBR });
 
-      // Denominador: pacientes com primeiraConsulta neste mês
-      const denPatients = allPatients.filter(p => {
-        const d = parseTratamentoDate(p.primeiraConsulta);
-        return d ? format(d, "MM/yyyy") === monthKey : false;
-      });
-      const consultaCount = denPatients.length;
-
-      // Numerador: pacientes com status "Concluído" cuja data de conclusão é deste mês
-     const tratamentoCount = allPatients.filter(p => {
-     if (p.comTratamentoConcluido !== "Concluído") return false;
-     const d = parseTratamentoDate(p.tratamentoConcluido);
-     return d ? format(d, "MM/yyyy") === monthKey : false;
-     }).length;
+      // Numerador e denominador B2 da aba mensal da planilha
+      const mensal = somarMes(dadosMensais, monthKey, equipes);
+      const consultaCount = mensal.denB2;
+      const tratamentoCount = mensal.numB2;
       months.push({
         label: label.charAt(0).toUpperCase() + label.slice(1),
         monthKey,
@@ -123,7 +119,8 @@ export const TratamentoMonthlyCards = ({
       });
     }
     return months;
-  }, [patients, allPatients]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dadosMensais, equipes.join("|")]);
 
   // Filtro por quadrimestre
   let filteredMonthlyData = quadMonths && quadYear

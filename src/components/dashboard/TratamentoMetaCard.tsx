@@ -8,11 +8,16 @@ import { parse } from "@/lib/fastParse";
 import { FonteBadge } from "@/components/dashboard/FonteBadge";
 import { OficialData, makeOficialKey, normalizeMes } from "@/hooks/useOficialData";
 import { FonteDado } from "@/hooks/useOficialMerge";
+import { DadosMensais, somarMes } from "@/lib/dadosMensais";
 import { calcFaltamMesAtual, indiceMesAberto, semanasRestantesNoMes, META_THRESHOLDS } from "@/lib/metaThresholds";
 
 interface TratamentoMetaCardProps {
+  /** Lista B2: usada só para contar pendentes; B1/B2 vêm das abas mensais. */
   patients: TratamentoPatient[];
-  allPatients: TratamentoPatient[];
+  allPatients?: TratamentoPatient[];
+  dadosMensais?: DadosMensais;
+  /** Equipes filtradas ([] = todas). */
+  equipes?: string[];
   quadrimestre?: string;
   denominadorB1?: number;
   consultasAba1Quad?: number;
@@ -88,7 +93,8 @@ const resolveMonthB1 = (
 
 export const TratamentoMetaCard = ({
   patients,
-  allPatients,             // ← agora desestruturado
+  dadosMensais,
+  equipes = [],
   quadrimestre = "todos",
   denominadorB1 = 0,
   consultasAba1Quad = 0,
@@ -127,28 +133,12 @@ export const TratamentoMetaCard = ({
 
     for (let m = range.startMonth; m <= range.actualEndMonth; m++) {
       const monthDate = new Date(range.year, m, 1);
-      const mStart    = startOfMonth(monthDate);
-      const mEnd      = endOfMonth(monthDate);
-
-      const inMonth = (dateStr: string): boolean => {
-        const d = parseDateStr(dateStr);
-        if (!d) return false;
-        if (mesReferencia.length > 0) {
-          const key = `${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
-          return mesReferencia.includes(key);
-        }
-        return isWithinInterval(d, { start: mStart, end: mEnd });
-      };
-
-      // Denominador: pacientes com primeiraConsulta no mês (sem mudança)
-      const prelDen = patients.filter(p => inMonth(p.primeiraConsulta)).length;
-
-      // Numerador: pacientes com status "Concluído" cuja data de conclusão
-      // cai neste mês (independente de quando foi a primeira consulta)
-      const prelNum = allPatients.filter(p => {
-        if (p.comTratamentoConcluido !== "Concluído") return false;
-        return inMonth(p.tratamentoConcluido);
-      }).length;
+      // Numerador e denominador B2 da aba mensal da planilha
+      const monthKey  = format(monthDate, "MM/yyyy");
+      const foraDoMes = mesReferencia.length > 0 && !mesReferencia.includes(monthKey);
+      const mensal    = somarMes(dadosMensais, monthKey, equipes);
+      const prelDen   = foraDoMes ? 0 : mensal.denB2;
+      const prelNum   = foraDoMes ? 0 : mensal.numB2;
 
       const resolved = resolveMonthB2(monthDate, prelNum, prelDen, equipe, oficialData?.index);
       totalNum += resolved.num;
@@ -159,16 +149,6 @@ export const TratamentoMetaCard = ({
         mesesComPct++;
       }
       if (resolved.fonte !== "oficial") todosMesesOficiais = false;
-    }
-
-    // Fallback para mesReferencia quando iteração mensal não captura
-    if (totalDen === 0 && mesReferencia.length > 0) {
-      totalDen = patients.filter(p => inPeriodDate(p.primeiraConsulta)).length;
-      totalNum = allPatients.filter(p => {
-        if (p.comTratamentoConcluido !== "Concluído") return false;
-        return inPeriodDate(p.tratamentoConcluido);
-      }).length;
-      todosMesesOficiais = false;
     }
 
     const fonte: FonteDado = todosMesesOficiais ? "oficial" : "preliminar";
@@ -211,10 +191,7 @@ export const TratamentoMetaCard = ({
       const b1Meses: { mes: string; num: number; den: number }[] = [];
       for (let m = startMonth; m <= endMonth; m++) {
         const monthDate = new Date(range.year, m, 1);
-        const prelNumB1 = patients.filter(p => {
-          const d = parseDateStr(p.primeiraConsulta);
-          return d?.getMonth() === m && d?.getFullYear() === range.year;
-        }).length;
+        const prelNumB1 = somarMes(dadosMensais, format(monthDate, "MM/yyyy"), equipes).numB1;
         const resolved = resolveMonthB1(monthDate, prelNumB1, denominadorB1, equipe, oficialData?.index);
         b1Meses.push({ mes: format(monthDate, "MM/yyyy"), num: resolved.num, den: resolved.den });
       }
@@ -263,7 +240,8 @@ export const TratamentoMetaCard = ({
       simulations,
       mesesDecorridos,
     };
-  }, [patients, allPatients, quadrimestre, denominadorB1, consultasAba1Quad, mesReferencia, equipe, oficialData]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patients, dadosMensais, equipes.join("|"), quadrimestre, denominadorB1, consultasAba1Quad, mesReferencia, equipe, oficialData]);
 
   if (!metaData) return null;
 

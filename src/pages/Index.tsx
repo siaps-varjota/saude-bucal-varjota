@@ -22,6 +22,8 @@ import { PrioridadesIA } from "@/components/dashboard/PrioridadesIA";
 import { ComparativoEquipes, VisaoEquipesSelect } from "@/components/dashboard/ComparativoEquipes";
 import { VisaoEquipes, quadDaVisao, visaoEfetiva } from "@/lib/visaoEquipes";
 import { useDenominadorB1 } from "@/hooks/useDenominadorB1";
+import { useDadosMensais } from "@/hooks/useDadosMensais";
+import { DadosMensais } from "@/lib/dadosMensais";
 import { useAuth } from "@/hooks/useAuth";
 import { LoginPage } from "@/components/LoginPage";
 import { ResultadoFinalTab } from "@/components/dashboard/ResultadoFinalTab";
@@ -80,7 +82,7 @@ const ToothIcon = ({ className }: { className?: string }) => (
 const ResultadoFinalWrapper = ({
   patients, tratamentoPatients, tab3Patients, tab4Patients,
   tab5Patients, tab6Patients, quadrimestre, equipeResultado,
-  denominadorB1Data, equipeOptions, oficialData,
+  denominadorB1Data, equipeOptions, oficialData, dadosMensais,
   onQuadrimestreChange, onEquipeChange,
 }: {
   patients: Patient[];
@@ -94,6 +96,7 @@ const ResultadoFinalWrapper = ({
   denominadorB1Data: { porEquipe: Record<string, number>; total: number };
   equipeOptions: string[];
   oficialData?: OficialData;
+  dadosMensais?: DadosMensais;
   onQuadrimestreChange: (q: Quadrimestre) => void;
   onEquipeChange: (e: string) => void;
 }) => {
@@ -107,7 +110,7 @@ const ResultadoFinalWrapper = ({
     // Calcula sempre todas as equipes: o filtro de equipe só restringe o que
     // aparece, e assim a posição no ranking continua sendo a real.
     quadrimestre, "all", denominadorB1Data,
-    oficialData, mesesFiltro,
+    oficialData, mesesFiltro, dadosMensais,
   );
 
   // Inclui todas as equipes encontradas nas fontes, inclusive as que ainda
@@ -231,6 +234,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
   const { data: tab6Patients,       isLoading: isLoadingTab6,       error: errorTab6,       refetch: refetchTab6,       isFetching: isFetchingTab6       } = useTab6Data();
   const { data: denominadorB1Data,  isLoading: isLoadingDenominadorB1 } = useDenominadorB1();
   const { data: oficialData, refetch: refetchOficial } = useOficialData();
+  const { data: dadosMensais, isLoading: isLoadingDadosMensais, refetch: refetchDadosMensais } = useDadosMensais();
   const { data: dataAtualizacao, refetch: refetchDataAtualizacao } = useDataAtualizacao();
 
   const initialFilter: FilterState = { equipes: [], microareas: [], status: "all", quadrimestres: [], mesReferencia: [] };
@@ -334,6 +338,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
     refetchTab5();
     refetchTab6();
     refetchOficial();
+    refetchDadosMensais();
     refetchDataAtualizacao();
   };
 
@@ -380,7 +385,8 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
   const resultadoPronto =
     !isLoadingPatients && !isLoadingTratamento && !isLoadingTab3 &&
     !isLoadingTab4 && !isLoadingTab5 && !isLoadingTab6 &&
-    !isLoadingDenominadorB1 && !!denominadorB1Data && !!patients?.length;
+    !isLoadingDenominadorB1 && !!denominadorB1Data && !!patients?.length &&
+    !isLoadingDadosMensais;
 
   // Prioridades (IA) aparecem nas abas B1 a B6: não calcula nas demais.
   const precisaResultadosIA = ["consulta", "tratamento", "tab3", "tab4", "tab5", "tab6"].includes(activeTab);
@@ -388,9 +394,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
     () => !precisaResultadosIA || !denominadorB1Data ? [] : resultadoComTodosOsMeses(
       patients ?? [], tratamentoPatients ?? [], tab3Patients ?? [],
       tab4Patients ?? [], tab5Patients ?? [], tab6Patients ?? [],
-      "todos", "all", denominadorB1Data, oficialData, [],
+      "todos", "all", denominadorB1Data, oficialData, [], dadosMensais,
     ),
-    [precisaResultadosIA, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData],
+    [precisaResultadosIA, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais],
   );
 
   // Quadrimestre em andamento (pendências + estratégia de fim de mês na análise por IA)
@@ -398,9 +404,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
     () => !precisaResultadosIA || !denominadorB1Data ? [] : calcularResultadoFinal(
       patients ?? [], tratamentoPatients ?? [], tab3Patients ?? [],
       tab4Patients ?? [], tab5Patients ?? [], tab6Patients ?? [],
-      getQuadrimestreAtual(), "all", denominadorB1Data, oficialData, [],
+      getQuadrimestreAtual(), "all", denominadorB1Data, oficialData, [], dadosMensais,
     ).porEquipe,
-    [precisaResultadosIA, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData],
+    [precisaResultadosIA, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais],
   );
 
   // ── Visão por equipe (B1–B6): troca os cards da aba por cards de todas as equipes ──
@@ -417,9 +423,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
     () => !visaoLigada || !precisaResultadosIA || !denominadorB1Data ? null : calcularResultadoFinal(
       patients ?? [], tratamentoPatients ?? [], tab3Patients ?? [],
       tab4Patients ?? [], tab5Patients ?? [], tab6Patients ?? [],
-      quadVisao, "all", denominadorB1Data, oficialData, [],
+      quadVisao, "all", denominadorB1Data, oficialData, [], dadosMensais,
     ),
-    [visaoLigada, precisaResultadosIA, quadVisao, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData],
+    [visaoLigada, precisaResultadosIA, quadVisao, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais],
   );
   const seletorVisao = <VisaoEquipesSelect value={visaoAtiva} onChange={setVisaoEquipes} quad={quadVisao} />;
 
@@ -532,7 +538,8 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                     <StatsCard title="Total de Pacientes" value={totalPatients.toLocaleString("pt-BR")} icon={Users} variant="primary" />
                     <StatsCard title="Com 1ª Consulta" value={withConsultation.toLocaleString("pt-BR")} icon={UserCheck} variant="success" />
                     <QuadrimesterCards
-                      patients={filteredPatients}
+                      dadosMensais={dadosMensais}
+                      equipes={filtersConsulta.equipes}
                       totalPatients={totalPatients}
                       quadrimestres={filtersConsulta.quadrimestres}
                       equipe={singleEquipe(filtersConsulta.equipes)}
@@ -546,7 +553,8 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                 {isLoadingPatients
                   ? <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12">{[...Array(12)].map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
                   : <MonthlyCards
-                      patients={filteredPatients}
+                      dadosMensais={dadosMensais}
+                      equipes={filtersConsulta.equipes}
                       totalPatients={totalPatients}
                       quadrimestre={singleQuad(filtersConsulta.quadrimestres)}
                       mesReferencia={filtersConsulta.mesReferencia}
@@ -612,9 +620,8 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                     <StatsCard title="Pacientes com 1ª Consulta" value={totalTratamento.toLocaleString("pt-BR")} icon={Users} variant="primary" />
                     <StatsCard title="Com Tratamento" value={withTratamento.toLocaleString("pt-BR")} icon={UserCheck} variant="success" />
                     <TratamentoQuadrimesterCards
-                      patients={filteredTratamentoSemMes}
-                      allPatients={filteredTratamentoSemMes}
-                      totalComConsulta={filteredTratamentoSemMes.filter(p => !isTratamentoPendente(p.primeiraConsulta)).length}
+                      dadosMensais={dadosMensais}
+                      equipes={filtersTratamento.equipes}
                       quadrimestres={filtersTratamento.quadrimestres}
                       mesReferencia={filtersTratamento.mesReferencia}
                       equipe={singleEquipe(filtersTratamento.equipes)}
@@ -622,7 +629,8 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                     />
                     <TratamentoMetaCard
                       patients={filteredTratamentoSemMes}
-                      allPatients={filteredTratamentoSemMes}
+                      dadosMensais={dadosMensais}
+                      equipes={filtersTratamento.equipes}
                       quadrimestre={singleQuad(filtersTratamento.quadrimestres)}
                       denominadorB1={resolverDenominadorPorEquipe(filtersTratamento.equipes)}
                       consultasAba1Quad={consultasAba1Quad}
@@ -638,8 +646,8 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                 {isLoadingTratamento
                   ? <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12">{[...Array(12)].map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
                   : <TratamentoMonthlyCards
-                      patients={filteredTratamentoSemMes}
-                      allPatients={filteredTratamentoSemMes}
+                      dadosMensais={dadosMensais}
+                      equipes={filtersTratamento.equipes}
                       quadrimestre={singleQuad(filtersTratamento.quadrimestres)}
                       mesReferencia={filtersTratamento.mesReferencia}
                       equipe={singleEquipe(filtersTratamento.equipes)}
@@ -851,6 +859,8 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                         pendentesTab1={pendentesTab1ForTab5}
                         denominadorB1={resolverDenominadorPorEquipe(filtersTab5.equipes)}
                         consultasAba1Quad={consultasAba1QuadTab5}
+                        dadosMensais={dadosMensais}
+                        equipes={filtersTab5.equipes}
                         equipe={singleEquipe(filtersTab5.equipes)}
                         oficialData={oficialData}
                       />
@@ -964,6 +974,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                 denominadorB1Data={denominadorB1Data!}
                 equipeOptions={equipeOptions}
                 oficialData={oficialData}
+                dadosMensais={dadosMensais}
                 onQuadrimestreChange={setQuadrimestre}
                 onEquipeChange={setEquipeResultado}
               />
@@ -987,6 +998,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                 denominadorB1Data={denominadorB1Data!}
                 equipeOptions={equipeOptions}
                 oficialData={oficialData}
+                dadosMensais={dadosMensais}
               />
             )}
           </>)}

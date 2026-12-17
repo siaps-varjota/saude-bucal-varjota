@@ -8,6 +8,7 @@ import { parse } from "@/lib/fastParse";
 import { FonteBadge } from "@/components/dashboard/FonteBadge";
 import { OficialData, makeOficialKey, normalizeMes } from "@/hooks/useOficialData";
 import { FonteDado } from "@/hooks/useOficialMerge";
+import { DadosMensais, somarMes } from "@/lib/dadosMensais";
 import { calcFaltamMesAtual, indiceMesAberto, semanasRestantesNoMes, META_THRESHOLDS } from "@/lib/metaThresholds";
 
 interface Tab5MetaCardProps {
@@ -17,6 +18,9 @@ interface Tab5MetaCardProps {
   pendentesTab1: number;
   denominadorB1?: number;
   consultasAba1Quad?: number;
+  dadosMensais?: DadosMensais;
+  /** Equipes filtradas ([] = todas). */
+  equipes?: string[];
   equipe?: string;           // ← novo
   oficialData?: OficialData; // ← novo
 }
@@ -78,6 +82,8 @@ export const Tab5MetaCard = ({
   pendentesTab1,
   denominadorB1 = 0,
   consultasAba1Quad = 0,
+  dadosMensais,
+  equipes = [],
   equipe = "all",
   oficialData,
 }: Tab5MetaCardProps) => {
@@ -155,10 +161,6 @@ export const Tab5MetaCard = ({
       return status !== "SIM";
     }).length;
 
-    const consultasTab2Quad = allTratamentoPatients.filter(p => {
-      const d = parseDateStr(p.primeiraConsulta);
-      return d ? isWithinInterval(d, { start: range.start, end: range.end }) : false;
-    }).length;
 
     // "Faltam" pelo método do mês atual: média dos 4 meses ≥ meta; o que sobra após os
     // meses fechados é dividido entre o mês em andamento e os que ainda não aconteceram.
@@ -176,7 +178,7 @@ export const Tab5MetaCard = ({
       const startMonth  = q === 1 ? 0 : q === 2 ? 4 : 8;
       const endMonth    = isCurrentQ ? now.getMonth() : startMonth + 3;
 
-      // B1 mês a mês: oficial; senão consultas (1ª consulta) do mês nos pacientes
+      // B1 mês a mês: oficial; senão o numerador B1 da aba mensal da planilha
       const b1Meses: { mes: string; num: number; den: number }[] = [];
       for (let m = startMonth; m <= endMonth; m++) {
         const mmyyyy  = `${String(m + 1).padStart(2, "0")}/${y}`;
@@ -185,10 +187,7 @@ export const Tab5MetaCard = ({
         if (ofRow) {
           b1Meses.push({ mes: mmyyyy, num: ofRow.numB1, den: ofRow.denB1 });
         } else {
-          const prelNum = allTratamentoPatients.filter(p => {
-            const d = parseDateStr(p.primeiraConsulta);
-            return d?.getMonth() === m && d?.getFullYear() === y;
-          }).length;
+          const prelNum = somarMes(dadosMensais, mmyyyy, equipes).numB1;
           b1Meses.push({ mes: mmyyyy, num: prelNum, den: denominadorB1 });
         }
       }
@@ -232,7 +231,8 @@ export const Tab5MetaCard = ({
       simulations,
       mesesDecorridos,
     };
-  }, [records, allTratamentoPatients, quadrimestre, denominadorB1, consultasAba1Quad, equipe, oficialData]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [records, allTratamentoPatients, dadosMensais, equipes.join("|"), quadrimestre, denominadorB1, consultasAba1Quad, equipe, oficialData]);
 
   if (!metaData) return null;
 
