@@ -6,6 +6,7 @@ import { parse } from "@/lib/fastParse";
 import { FonteBadge } from "@/components/dashboard/FonteBadge";
 import { OficialData, makeOficialKey, normalizeMes } from "@/hooks/useOficialData";
 import { FonteDado } from "@/hooks/useOficialMerge";
+import { DadosEscovacao, escovacaoDoMes } from "@/lib/escovacao";
 import { calcFaltamMediaMensal, calcFaltamPar } from "@/lib/metaThresholds";
 
 interface Tab4QuadrimesterCardsProps {
@@ -14,6 +15,10 @@ interface Tab4QuadrimesterCardsProps {
   quadrimestres?: string[];
   equipe?: string;
   oficialData?: OficialData;
+  /** Aba ESCOVAÇÃO (numerador mensal por equipe). Sem ela, conta pelas datas da B4 LISTA. */
+  escovacao?: DadosEscovacao;
+  /** Equipes filtradas (vazio = todas). */
+  equipes?: string[];
 }
 
 const parseConsultaDate = (consulta: string): Date | null => {
@@ -70,6 +75,8 @@ export const Tab4QuadrimesterCards = ({
   quadrimestres = [],
   equipe = "all",
   oficialData,
+  escovacao,
+  equipes = [],
 }: Tab4QuadrimesterCardsProps) => {
   const now          = new Date();
   const currentMonth = getMonth(now);
@@ -120,8 +127,8 @@ export const Tab4QuadrimesterCards = ({
         mesNum = ofRow!.numB4;
         mesDen = ofRow!.denB4;
       } else {
-        // Preliminar: conta pacientes com escovação neste mês
-        mesNum = patients.filter(p => {
+        // Preliminar: aba ESCOVAÇÃO quando o mês tem coluna nela; senão, datas da B4 LISTA
+        mesNum = escovacaoDoMes(escovacao, mmyyyy, equipes) ?? patients.filter(p => {
           const d = parseConsultaDate(p.primeiraConsulta);
           return d && getYear(d) === q.year && getMonth(d) === m;
         }).length;

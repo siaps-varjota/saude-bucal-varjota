@@ -7,6 +7,7 @@ import { ptBR } from "date-fns/locale";
 import { FonteBadge } from "@/components/dashboard/FonteBadge";
 import { OficialData, makeOficialKey, normalizeMes } from "@/hooks/useOficialData";
 import { FonteDado } from "@/hooks/useOficialMerge";
+import { DadosEscovacao, escovacaoDoMes } from "@/lib/escovacao";
 
 interface Tab4MonthlyCardsProps {
   patients: Tab4Patient[];
@@ -14,7 +15,11 @@ interface Tab4MonthlyCardsProps {
   quadrimestre?: string;
   mesReferencia?: string[];
   equipe?: string;           // ← novo
-  oficialData?: OficialData; // ← novo
+  oficialData?: OficialData;
+  /** Aba ESCOVAÇÃO (numerador mensal por equipe). Sem ela, conta pelas datas da B4 LISTA. */
+  escovacao?: DadosEscovacao;
+  /** Equipes filtradas (vazio = todas). */
+  equipes?: string[]; // ← novo
 }
 
 const getQuadrimesterMonths = (quadKey: string): number[] | null => {
@@ -77,6 +82,8 @@ export const Tab4MonthlyCards = ({
   mesReferencia = [],
   equipe = "all",
   oficialData,
+  escovacao,
+  equipes = [],
 }: Tab4MonthlyCardsProps) => {
   const now = new Date();
   const last12Months = Array.from({ length: 12 }, (_, i) => {
@@ -110,7 +117,8 @@ export const Tab4MonthlyCards = ({
     <div className="space-y-4">
       <div className={`grid gap-3 ${displayMonths.length <= 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12"}`}>
         {displayMonths.map(month => {
-          const prelCount = monthCounts.get(month.key) || 0;
+          // Aba ESCOVAÇÃO quando o mês tem coluna nela; senão, datas da B4 LISTA.
+          const prelCount = escovacaoDoMes(escovacao, month.key, equipes) ?? (monthCounts.get(month.key) || 0);
 
           // ── Merge oficial vs preliminar (B4) ──────────────────────────────
           const mesNorm = normalizeMes(month.key) ?? month.key;
