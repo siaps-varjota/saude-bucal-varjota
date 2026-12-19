@@ -24,6 +24,8 @@ import { VisaoEquipes, quadDaVisao, visaoEfetiva } from "@/lib/visaoEquipes";
 import { useDenominadorB1 } from "@/hooks/useDenominadorB1";
 import { useDadosMensais } from "@/hooks/useDadosMensais";
 import { DadosMensais } from "@/lib/dadosMensais";
+import { DadosEscovacao } from "@/lib/escovacao";
+import { useEscovacao } from "@/hooks/useEscovacao";
 import { useAuth } from "@/hooks/useAuth";
 import { LoginPage } from "@/components/LoginPage";
 import { ResultadoFinalTab } from "@/components/dashboard/ResultadoFinalTab";
@@ -82,7 +84,7 @@ const ToothIcon = ({ className }: { className?: string }) => (
 const ResultadoFinalWrapper = ({
   patients, tratamentoPatients, tab3Patients, tab4Patients,
   tab5Patients, tab6Patients, quadrimestre, equipeResultado,
-  denominadorB1Data, equipeOptions, oficialData, dadosMensais,
+  denominadorB1Data, equipeOptions, oficialData, dadosMensais, escovacao,
   onQuadrimestreChange, onEquipeChange,
 }: {
   patients: Patient[];
@@ -97,6 +99,7 @@ const ResultadoFinalWrapper = ({
   equipeOptions: string[];
   oficialData?: OficialData;
   dadosMensais?: DadosMensais;
+  escovacao?: DadosEscovacao;
   onQuadrimestreChange: (q: Quadrimestre) => void;
   onEquipeChange: (e: string) => void;
 }) => {
@@ -110,7 +113,7 @@ const ResultadoFinalWrapper = ({
     // Calcula sempre todas as equipes: o filtro de equipe só restringe o que
     // aparece, e assim a posição no ranking continua sendo a real.
     quadrimestre, "all", denominadorB1Data,
-    oficialData, mesesFiltro, dadosMensais,
+    oficialData, mesesFiltro, dadosMensais, escovacao,
   );
 
   // Inclui todas as equipes encontradas nas fontes, inclusive as que ainda
@@ -235,6 +238,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
   const { data: denominadorB1Data,  isLoading: isLoadingDenominadorB1 } = useDenominadorB1();
   const { data: oficialData, refetch: refetchOficial } = useOficialData();
   const { data: dadosMensais, isLoading: isLoadingDadosMensais, refetch: refetchDadosMensais } = useDadosMensais();
+  const { data: escovacao, refetch: refetchEscovacao } = useEscovacao();
   const { data: dataAtualizacao, refetch: refetchDataAtualizacao } = useDataAtualizacao();
 
   const initialFilter: FilterState = { equipes: [], microareas: [], status: "all", quadrimestres: [], mesReferencia: [] };
@@ -274,6 +278,8 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
   const filteredTab3             = useFilteredTab3(tab3Safe, filtersTab3);
   const filteredTab4             = useFilteredTab4(tab4Safe, filtersTab4);
   const filteredTab4NoQuad       = useFilteredTab4(tab4Safe, filtersTab4NoQuad);
+  // A aba ESCOVAÇÃO não tem microárea: com filtro de microárea, os cards do B4 contam pela B4 LISTA.
+  const escovacaoTab4 = filtersTab4.microareas.length > 0 ? undefined : escovacao;
   const filteredTab5             = useFilteredTab5(tab5Safe, filtersTab5);
   const filteredTratamentoByTab5 = useFilteredTratamento(tratamentoSafe, filtersTratamentoByTab5);
   const filteredTab6             = useFilteredTab6(tab6Safe, filtersTab6);
@@ -339,6 +345,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
     refetchTab6();
     refetchOficial();
     refetchDadosMensais();
+    refetchEscovacao();
     refetchDataAtualizacao();
   };
 
@@ -394,9 +401,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
     () => !precisaResultadosIA || !denominadorB1Data ? [] : resultadoComTodosOsMeses(
       patients ?? [], tratamentoPatients ?? [], tab3Patients ?? [],
       tab4Patients ?? [], tab5Patients ?? [], tab6Patients ?? [],
-      "todos", "all", denominadorB1Data, oficialData, [], dadosMensais,
+      "todos", "all", denominadorB1Data, oficialData, [], dadosMensais, escovacao,
     ),
-    [precisaResultadosIA, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais],
+    [precisaResultadosIA, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais, escovacao],
   );
 
   // Quadrimestre em andamento (pendências + estratégia de fim de mês na análise por IA)
@@ -404,9 +411,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
     () => !precisaResultadosIA || !denominadorB1Data ? [] : calcularResultadoFinal(
       patients ?? [], tratamentoPatients ?? [], tab3Patients ?? [],
       tab4Patients ?? [], tab5Patients ?? [], tab6Patients ?? [],
-      getQuadrimestreAtual(), "all", denominadorB1Data, oficialData, [], dadosMensais,
+      getQuadrimestreAtual(), "all", denominadorB1Data, oficialData, [], dadosMensais, escovacao,
     ).porEquipe,
-    [precisaResultadosIA, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais],
+    [precisaResultadosIA, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais, escovacao],
   );
 
   // ── Visão por equipe (B1–B6): troca os cards da aba por cards de todas as equipes ──
@@ -423,9 +430,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
     () => !visaoLigada || !precisaResultadosIA || !denominadorB1Data ? null : calcularResultadoFinal(
       patients ?? [], tratamentoPatients ?? [], tab3Patients ?? [],
       tab4Patients ?? [], tab5Patients ?? [], tab6Patients ?? [],
-      quadVisao, "all", denominadorB1Data, oficialData, [], dadosMensais,
+      quadVisao, "all", denominadorB1Data, oficialData, [], dadosMensais, escovacao,
     ),
-    [visaoLigada, precisaResultadosIA, quadVisao, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais],
+    [visaoLigada, precisaResultadosIA, quadVisao, patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients, denominadorB1Data, oficialData, dadosMensais, escovacao],
   );
   const seletorVisao = <VisaoEquipesSelect value={visaoAtiva} onChange={setVisaoEquipes} quad={quadVisao} />;
 
@@ -780,6 +787,8 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                       quadrimestres={filtersTab4.quadrimestres}
                       equipe={singleEquipe(filtersTab4.equipes)}
                       oficialData={oficialData}
+                      escovacao={escovacaoTab4}
+                      equipes={filtersTab4.equipes}
                     />
                   </>
                 )}
@@ -795,6 +804,8 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                       mesReferencia={filtersTab4.mesReferencia}
                       equipe={singleEquipe(filtersTab4.equipes)}
                       oficialData={oficialData}
+                      escovacao={escovacaoTab4}
+                      equipes={filtersTab4.equipes}
                     />}
               </div>
               </>)}
@@ -975,6 +986,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                 equipeOptions={equipeOptions}
                 oficialData={oficialData}
                 dadosMensais={dadosMensais}
+                escovacao={escovacao}
                 onQuadrimestreChange={setQuadrimestre}
                 onEquipeChange={setEquipeResultado}
               />
@@ -999,6 +1011,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                 equipeOptions={equipeOptions}
                 oficialData={oficialData}
                 dadosMensais={dadosMensais}
+                escovacao={escovacao}
               />
             )}
           </>)}

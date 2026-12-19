@@ -12,6 +12,7 @@ import { Quadrimestre, QUADRIMESTRE_OPTIONS_SEM_TODOS } from "@/hooks/useQuadrim
 import { OficialData, makeOficialKey, normalizeMes, normalizeEquipe } from "@/hooks/useOficialData";
 import { pontosDesempateIndicador, normalizarIndicador, IndicadorKey } from "@/lib/desempateScore";
 import { DadosMensais, somarMes } from "@/lib/dadosMensais";
+import { DadosEscovacao, escovacaoDoMes } from "@/lib/escovacao";
 
 const parseDate = (val: string): Date | null => {
   if (!val || val === "-" || val.trim() === "") return null;
@@ -512,8 +513,10 @@ function calcB4(
   equipe?: string,
   oficialData?: OficialData,
   mesesFiltro?: string[],
+  escovacao?: DadosEscovacao,
 ): RawCalc {
   const source = equipe ? allTab4.filter((p) => equipeMatch(p.equipe, equipe)) : allTab4;
+  const equipesB4 = equipe ? [equipe] : [];
   const totalPatients = source.length;
   if (totalPatients === 0) return { numerador: 0, denominador: 0, porcentagem: 0, mesesDetalhe: [] };
 
@@ -525,8 +528,10 @@ function calcB4(
     const byMonth = new Map<string, number>();
     source.forEach(p => {
       const d = parseDate(p.primeiraConsulta);
-      if (d) { const k = `${getMonth(d)}-${getYear(d)}`; byMonth.set(k, (byMonth.get(k) || 0) + 1); }
+      if (d) { const k = mesKey(getMonth(d), getYear(d)); byMonth.set(k, (byMonth.get(k) || 0) + 1); }
     });
+    // Meses com coluna na aba ESCOVAÇÃO: o numerador vem de lá.
+    escovacao?.meses.forEach((mes) => byMonth.set(mes, escovacaoDoMes(escovacao, mes, equipesB4) ?? 0));
     if (byMonth.size === 0) return { numerador: 0, denominador: totalPatients, porcentagem: 0, mesesDetalhe: [] };
     const totalConsultas = Array.from(byMonth.values()).reduce((a, b) => a + b, 0);
     return { numerador: totalConsultas, denominador: totalPatients, porcentagem: (totalConsultas / totalPatients) * 100, mesesDetalhe: [] };
@@ -544,7 +549,8 @@ function calcB4(
     if (!isCurrentOrPast) return;
     if (skipMes(m, year, mesesFiltro)) return;
 
-    const prelCount = source.filter((p) => {
+    // Numerador preliminar: aba ESCOVAÇÃO quando o mês tem coluna nela; senão, datas da B4 LISTA.
+    const prelCount = escovacaoDoMes(escovacao, mesKey(m, year), equipesB4) ?? source.filter((p) => {
       const d = parseDate(p.primeiraConsulta);
       return d && getMonth(d) === m && getYear(d) === year;
     }).length;
@@ -762,6 +768,7 @@ export function calcularResultadoFinal(
   oficialData?: OficialData,
   mesesFiltro: string[] = [],
   dadosMensais?: DadosMensais,
+  escovacao?: DadosEscovacao,
 ) {
   const findDenomB1 = (eq: string): number => {
     const normalized = normalizeEquipeLocal(eq);
@@ -792,7 +799,7 @@ export function calcularResultadoFinal(
       buildIndicador("B2", rawB2),
       buildIndicador("B3", calcB3(tab3, quad, equipe, oficialData, mf)),
       // B4 — Escovação Supervisionada: usa tab4 (ação coletiva de escovação)
-      buildIndicador("B4", calcB4(tab4, quad, equipe, oficialData, mf)),
+      buildIndicador("B4", calcB4(tab4, quad, equipe, oficialData, mf, escovacao)),
       // B5 — Procedimentos Preventivos: usa tab5 (procedimentos individuais preventivos/curativos)
       buildIndicador("B5", calcB5(tab5, quad, equipe, oficialData, mf), {
         b1Numerador:   Math.round(rawB1.numerador),
@@ -819,7 +826,7 @@ export function calcularResultadoFinal(
       buildIndicador("B2", rawB2),
       buildIndicador("B3", calcB3(tab3, quad, eq, oficialData, mf)),
       // B4 — Escovação Supervisionada: usa tab4
-      buildIndicador("B4", calcB4(tab4, quad, eq, oficialData, mf)),
+      buildIndicador("B4", calcB4(tab4, quad, eq, oficialData, mf, escovacao)),
       // B5 — Procedimentos Preventivos: usa tab5
       buildIndicador("B5", calcB5(tab5, quad, eq, oficialData, mf), {
         b1Numerador:   Math.round(rawB1.numerador),
@@ -859,12 +866,13 @@ export function useResultadoFinal(
   oficialData?: OficialData,
   mesesFiltro: string[] = [],
   dadosMensais?: DadosMensais,
+  escovacao?: DadosEscovacao,
 ) {
   const mesesKey = mesesFiltro.join("|");
   return useMemo(
-    () => calcularResultadoFinal(patients, tratamento, tab3, tab4, tab5, tab6, quad, equipeFilter, denominadorB1, oficialData, mesesFiltro, dadosMensais),
+    () => calcularResultadoFinal(patients, tratamento, tab3, tab4, tab5, tab6, quad, equipeFilter, denominadorB1, oficialData, mesesFiltro, dadosMensais, escovacao),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [patients, tratamento, tab3, tab4, tab5, tab6, quad, equipeFilter, denominadorB1, oficialData, mesesKey, dadosMensais],
+    [patients, tratamento, tab3, tab4, tab5, tab6, quad, equipeFilter, denominadorB1, oficialData, mesesKey, dadosMensais, escovacao],
   );
 }
 
