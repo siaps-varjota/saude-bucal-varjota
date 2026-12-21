@@ -1,6 +1,6 @@
 import { defineTool } from "@lovable.dev/mcp-js";
 import { z } from "zod";
-import { datasetUrl, getDataset } from "../lib/datasets";
+import { getDataset } from "../lib/datasets";
 import { fetchCsv, norm } from "../lib/csv";
 
 const isPendente = (valor: string) => {
@@ -25,13 +25,13 @@ export default defineTool({
     limite: z.number().int().min(1).max(500).optional().describe("Máximo de pacientes (padrão 200)."),
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
-  handler: async ({ indicador, equipe, limite }) => {
+  handler: async ({ indicador, equipe, limite }, ctx) => {
     const ds = getDataset(indicador === "b1" ? "b1_primeira_consulta" : "b2_tratamento");
     if (!ds) {
       return { content: [{ type: "text" as const, text: "Fonte indisponível." }], isError: true };
     }
     try {
-      const { headers, rows } = await fetchCsv(datasetUrl(ds));
+      const { headers, rows } = await fetchCsv(ds, ctx);
       const find = (needles: string[]) =>
         headers.find((h) => needles.some((n) => norm(h).includes(n)));
 

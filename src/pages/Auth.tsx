@@ -1,5 +1,5 @@
 import { useEffect, useState, FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,6 @@ export const safeNext = (value: string | null) =>
 
 const AuthPage = () => {
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const next = safeNext(params.get("next"));
 
   const [mode, setMode] = useState<"signin" | "signup">("signin");
@@ -46,7 +45,9 @@ const AuthPage = () => {
           options: { emailRedirectTo: `${window.location.origin}${next}` },
         });
         if (error) throw error;
-        setInfo("Conta criada. Verifique seu e-mail se a confirmação for exigida e depois entre.");
+        setInfo(
+          "Conta criada. Se chegar um e-mail de confirmação, confirme. Depois peça ao administrador para liberar seu acesso.",
+        );
         setMode("signin");
       }
     } catch (err) {
@@ -114,13 +115,6 @@ const AuthPage = () => {
             {mode === "signin" ? "Não tem conta? Criar conta" : "Já tem conta? Entrar"}
           </button>
 
-          <button
-            type="button"
-            className="mt-2 w-full text-center text-xs text-muted-foreground underline"
-            onClick={() => navigate("/")}
-          >
-            Voltar ao painel
-          </button>
         </CardContent>
       </Card>
     </div>

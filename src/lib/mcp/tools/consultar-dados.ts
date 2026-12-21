@@ -1,6 +1,6 @@
 import { defineTool } from "@lovable.dev/mcp-js";
 import { z } from "zod";
-import { DATASETS, datasetUrl, getDataset } from "../lib/datasets";
+import { DATASETS, getDataset } from "../lib/datasets";
 import { fetchCsv, norm } from "../lib/csv";
 
 export default defineTool({
@@ -18,7 +18,7 @@ export default defineTool({
     limite: z.number().int().min(1).max(500).optional().describe("Máximo de linhas (padrão 100)."),
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
-  handler: async ({ fonte, equipe, microarea, mes, limite }) => {
+  handler: async ({ fonte, equipe, microarea, mes, limite }, ctx) => {
     const ds = getDataset(fonte);
     if (!ds) {
       return {
@@ -33,7 +33,7 @@ export default defineTool({
     }
 
     try {
-      const { headers, rows } = await fetchCsv(datasetUrl(ds));
+      const { headers, rows } = await fetchCsv(ds, ctx);
 
       const findCol = (needles: string[]) =>
         headers.find((h) => needles.some((n) => norm(h).includes(n)));

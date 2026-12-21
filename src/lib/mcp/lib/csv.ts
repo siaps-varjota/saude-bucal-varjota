@@ -1,4 +1,6 @@
-// Parser CSV simples usado pelas ferramentas MCP (sem dependências de React).
+// Leitura e parser CSV usados pelas ferramentas MCP (sem dependências de React).
+import type { ToolContext } from "@lovable.dev/mcp-js";
+import type { Dataset } from "./datasets";
 
 export const parseCsvLine = (line: string): string[] => {
   const out: string[] = [];
@@ -41,10 +43,23 @@ export const parseCsv = (text: string): ParsedCsv => {
   return { headers, rows };
 };
 
-export const fetchCsv = async (url: string): Promise<ParsedCsv> => {
-  const res = await fetch(url, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Falha ao buscar planilha (HTTP ${res.status})`);
-  return parseCsv(await res.text());
+/**
+ * Lê a aba pela função fetch-sheet com o login de quem está usando a ferramenta;
+ * é ela que confere se a conta está liberada.
+ */
+export const fetchCsv = async (d: Dataset, ctx: ToolContext): Promise<ParsedCsv> => {
+  const token = ctx.getToken();
+  if (!token) throw new Error("Entre com sua conta para consultar os dados.");
+  const base = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co`;
+  const res = await fetch(`${base}/functions/v1/fetch-sheet?gids=${d.gid}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  const corpo = await res.json().catch(() => null);
+  if (!res.ok || !corpo?.abas) {
+    throw new Error(corpo?.error ?? `Falha ao buscar planilha (HTTP ${res.status})`);
+  }
+  return parseCsv(corpo.abas[d.gid] ?? "");
 };
 
 // Normaliza texto para comparação (sem acento, minúsculo) e trata ESF como ESB.

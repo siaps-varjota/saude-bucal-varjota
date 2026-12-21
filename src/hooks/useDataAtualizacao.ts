@@ -1,10 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { buscarAba, GID } from "@/lib/planilha";
 
 // Aba "B1 LISTA" (pacientes B1). A data/hora da última atualização fica na célula A1.
-const CSV_URL =
-  "https://docs.google.com/spreadsheets/d/e/2PACX-1vRmWTBTuo3l7yKebZuk-qJxQfpG_qvoKSHK6_DxSmaV0cT_iKHZQkZLAakrvYeDPh1oe20_vlOJJ7ex/pub?gid=424984913&single=true&output=csv";
-
-
 /** Lê só as primeiras linhas do CSV, respeitando aspas (inclusive quebra de linha dentro da célula). */
 const lerPrimeirosRegistros = (text: string, maxRegistros: number): string[][] => {
   const registros: string[][] = [];
@@ -39,9 +36,7 @@ export const useDataAtualizacao = () =>
     queryKey: ["data-atualizacao"],
     queryFn: async () => {
       try {
-        const res = await fetch(`${CSV_URL}&_=${Date.now()}`, { cache: "no-store" });
-        if (!res.ok) return null;
-        return extrairDataAtualizacao(await res.text());
+        return extrairDataAtualizacao(await buscarAba(GID.b1Lista));
       } catch {
         return null;
       }

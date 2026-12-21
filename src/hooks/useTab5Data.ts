@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { buscarAba, GID } from "@/lib/planilha";
 
 export interface Tab5Record {
   equipe: string;
@@ -7,8 +8,6 @@ export interface Tab5Record {
   porcentagem: number;
   mesAno: string; // "janeiro/2026"
 }
-
-const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRmWTBTuo3l7yKebZuk-qJxQfpG_qvoKSHK6_DxSmaV0cT_iKHZQkZLAakrvYeDPh1oe20_vlOJJ7ex/pub?gid=987145384&single=true&output=csv";
 
 const MONTH_ABBR: Record<string, string> = {
   "jan.": "janeiro", "fev.": "fevereiro", "mar.": "março", "abr.": "abril",
@@ -98,12 +97,7 @@ const parseCSV = (csv: string): Tab5Record[] => {
 };
 
 const fetchTab5Data = async (): Promise<Tab5Record[]> => {
-  const response = await fetch(`${CSV_URL}&_=${Date.now()}`, { cache: "no-store" });
-  if (!response.ok) {
-    throw new Error("Falha ao carregar dados");
-  }
-  const csv = await response.text();
-  return parseCSV(csv);
+  return parseCSV(await buscarAba(GID.b5));
 };
 
 export const useTab5Data = () => {

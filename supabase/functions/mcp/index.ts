@@ -9,7 +9,6 @@ import { auth, defineMcp } from "npm:@lovable.dev/mcp-js@0.24.0";
 import { defineTool } from "npm:@lovable.dev/mcp-js@0.24.0";
 
 // src/lib/mcp/lib/datasets.ts
-var BASE = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRmWTBTuo3l7yKebZuk-qJxQfpG_qvoKSHK6_DxSmaV0cT_iKHZQkZLAakrvYeDPh1oe20_vlOJJ7ex/pub?gid=";
 var DATASETS = [
   {
     id: "b1_primeira_consulta",
@@ -61,7 +60,6 @@ var DATASETS = [
   }
 ];
 var getDataset = (id) => DATASETS.find((d) => d.id === id);
-var datasetUrl = (d) => `${BASE}${d.gid}&single=true&output=csv&_=${Date.now()}`;
 
 // src/lib/mcp/tools/listar-fontes.ts
 var listar_fontes_default = defineTool({
@@ -122,10 +120,19 @@ var parseCsv = (text) => {
   });
   return { headers, rows };
 };
-var fetchCsv = async (url) => {
-  const res = await fetch(url, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Falha ao buscar planilha (HTTP ${res.status})`);
-  return parseCsv(await res.text());
+var fetchCsv = async (d, ctx) => {
+  const token = ctx.getToken();
+  if (!token) throw new Error("Entre com sua conta para consultar os dados.");
+  const base = `https://${"awvhspvzuvvgokidskcb"}.supabase.co`;
+  const res = await fetch(`${base}/functions/v1/fetch-sheet?gids=${d.gid}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store"
+  });
+  const corpo = await res.json().catch(() => null);
+  if (!res.ok || !corpo?.abas) {
+    throw new Error(corpo?.error ?? `Falha ao buscar planilha (HTTP ${res.status})`);
+  }
+  return parseCsv(corpo.abas[d.gid] ?? "");
 };
 var norm = (v) => (v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\besf\b/g, "esb").trim();
 
@@ -142,7 +149,7 @@ var consultar_dados_default = defineTool2({
     limite: z.number().int().min(1).max(500).optional().describe("M\xE1ximo de linhas (padr\xE3o 100).")
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
-  handler: async ({ fonte, equipe, microarea, mes, limite }) => {
+  handler: async ({ fonte, equipe, microarea, mes, limite }, ctx) => {
     const ds = getDataset(fonte);
     if (!ds) {
       return {
@@ -156,7 +163,7 @@ var consultar_dados_default = defineTool2({
       };
     }
     try {
-      const { headers, rows } = await fetchCsv(datasetUrl(ds));
+      const { headers, rows } = await fetchCsv(ds, ctx);
       const findCol = (needles) => headers.find((h) => needles.some((n) => norm(h).includes(n)));
       const colEquipe = findCol(["equipe", "esb", "esf"]);
       const colMicro = findCol(["microarea", "micro area", "area"]);
@@ -206,7 +213,7 @@ var listar_equipes_default = defineTool3({
     fonte: z2.string().default("b1_primeira_consulta").describe(`Id da fonte. Valores v\xE1lidos: ${DATASETS.map((d) => d.id).join(", ")}`)
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
-  handler: async ({ fonte }) => {
+  handler: async ({ fonte }, ctx) => {
     const ds = getDataset(fonte);
     if (!ds) {
       return {
@@ -215,7 +222,7 @@ var listar_equipes_default = defineTool3({
       };
     }
     try {
-      const { headers, rows } = await fetchCsv(datasetUrl(ds));
+      const { headers, rows } = await fetchCsv(ds, ctx);
       const colEquipe = headers.find((h) => ["equipe", "esb", "esf"].some((n) => norm(h).includes(n)));
       if (!colEquipe) {
         return {
@@ -269,13 +276,13 @@ var listar_pendencias_default = defineTool4({
     limite: z3.number().int().min(1).max(500).optional().describe("M\xE1ximo de pacientes (padr\xE3o 200).")
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
-  handler: async ({ indicador, equipe, limite }) => {
+  handler: async ({ indicador, equipe, limite }, ctx) => {
     const ds = getDataset(indicador === "b1" ? "b1_primeira_consulta" : "b2_tratamento");
     if (!ds) {
       return { content: [{ type: "text", text: "Fonte indispon\xEDvel." }], isError: true };
     }
     try {
-      const { headers, rows } = await fetchCsv(datasetUrl(ds));
+      const { headers, rows } = await fetchCsv(ds, ctx);
       const find = (needles) => headers.find((h) => needles.some((n) => norm(h).includes(n)));
       const colEquipe = find(["equipe", "esb", "esf"]);
       const colNome = find(["nome", "paciente", "cidadao"]);
