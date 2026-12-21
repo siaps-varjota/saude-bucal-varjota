@@ -27,6 +27,7 @@ import { DadosMensais } from "@/lib/dadosMensais";
 import { DadosEscovacao } from "@/lib/escovacao";
 import { useEscovacao } from "@/hooks/useEscovacao";
 import { useAuth } from "@/hooks/useAuth";
+import { AcessosDialog } from "@/components/AcessosDialog";
 import { SemAcesso } from "@/components/SemAcesso";
 import { Navigate } from "react-router-dom";
 import { ResultadoFinalTab } from "@/components/dashboard/ResultadoFinalTab";
@@ -225,7 +226,7 @@ const getQuadRangeFromKey = (quadKey: string): { start: Date; end: Date } | null
 };
 
 // ── Dashboard ─────────────────────────────────────────────────────────────────
-const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => void }) => {
+const Dashboard = ({ userName, ehAdmin, onLogout }: { userName: string; ehAdmin: boolean; onLogout: () => void }) => {
   const [activeTab, setActiveTab] = useState("consulta");
   const [quadrimestre, setQuadrimestre] = useState<Quadrimestre>(getDefaultQuadKeyResultado() as Quadrimestre);
   const [equipeResultado, setEquipeResultado] = useState<string>("all");
@@ -469,6 +470,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
                   Olá, <strong>{userName}</strong>
                 </span>
               )}
+              {ehAdmin && <AcessosDialog meuEmail={userName} />}
               <div className="flex flex-col items-center gap-1">
                 <Button variant="outline" onClick={refetchAll} disabled={isFetching} className="gap-2">
                   <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
@@ -1030,7 +1032,7 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
 };
 
 const Index = () => {
-  const { estado, email, logout, verificarDeNovo } = useAuth();
+  const { estado, email, ehAdmin, logout, verificarDeNovo } = useAuth();
 
   if (estado === "verificando") {
     return (
@@ -1045,7 +1047,7 @@ const Index = () => {
     return <SemAcesso erro={estado === "erro"} email={email} onTentar={verificarDeNovo} onSair={logout} />;
   }
 
-  return <Dashboard userName={email} onLogout={logout} />;
+  return <Dashboard userName={email} ehAdmin={ehAdmin} onLogout={logout} />;
 };
 
 export default Index;
