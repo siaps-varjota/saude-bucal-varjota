@@ -1,8 +1,5 @@
-// Fontes de dados (planilhas publicadas) usadas pelo painel de Saúde Bucal de Varjota.
+// Fontes de dados (abas da planilha) usadas pelo painel de Saúde Bucal de Varjota.
 // Usado apenas pelas ferramentas MCP — sem leitura de env ou I/O no topo do módulo.
-
-const BASE =
-  "https://docs.google.com/spreadsheets/d/e/2PACX-1vRmWTBTuo3l7yKebZuk-qJxQfpG_qvoKSHK6_DxSmaV0cT_iKHZQkZLAakrvYeDPh1oe20_vlOJJ7ex/pub?gid=";
 
 export interface Dataset {
   id: string;
@@ -64,5 +61,3 @@ export const DATASETS: Dataset[] = [
 ];
 
 export const getDataset = (id: string) => DATASETS.find((d) => d.id === id);
-
-export const datasetUrl = (d: Dataset) => `${BASE}${d.gid}&single=true&output=csv&_=${Date.now()}`;

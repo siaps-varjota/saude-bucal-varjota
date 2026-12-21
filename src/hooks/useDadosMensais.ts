@@ -1,8 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { buscarAbas } from "@/lib/planilha";
 import { DadosMensais, LinhaMensal, chaveMes, montarDadosMensais, parseAbaMensal } from "@/lib/dadosMensais";
-
-const BASE =
-  "https://docs.google.com/spreadsheets/d/e/2PACX-1vRmWTBTuo3l7yKebZuk-qJxQfpG_qvoKSHK6_DxSmaV0cT_iKHZQkZLAakrvYeDPh1oe20_vlOJJ7ex/pub?gid=";
 
 /** Ano a que pertencem as abas MARÇO … DEZEMBRO da planilha. */
 export const ANO_DAS_ABAS = 2026;
@@ -24,18 +22,9 @@ export const ABAS_MENSAIS: { mes: number; gid: string }[] = [
 /** Aba "ATUAL": dados do mês em andamento. */
 export const GID_ATUAL = "1300316699";
 
-const baixar = async (gid: string): Promise<string> => {
-  const res = await fetch(`${BASE}${gid}&single=true&output=csv&_=${Date.now()}`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Falha ao carregar aba mensal (${res.status})`);
-  return res.text();
-};
-
 export const fetchDadosMensais = async (agora = new Date()): Promise<DadosMensais> => {
   const mesAtual = chaveMes(agora.getMonth(), agora.getFullYear());
-  const [atualCsv, ...abasCsv] = await Promise.all([
-    baixar(GID_ATUAL),
-    ...ABAS_MENSAIS.map((a) => baixar(a.gid)),
-  ]);
+  const [atualCsv, ...abasCsv] = await buscarAbas([GID_ATUAL, ...ABAS_MENSAIS.map((a) => a.gid)]);
 
   const porMes = new Map<string, LinhaMensal[]>();
   ABAS_MENSAIS.forEach((a, i) => {

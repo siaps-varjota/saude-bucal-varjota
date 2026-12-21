@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { buscarAba, GID } from "@/lib/planilha";
 
 // ── Tipos ─────────────────────────────────────────────────────────────────────
 export interface OficialRow {
@@ -120,20 +121,11 @@ const parseCSV = (text: string): OficialData => {
   return { rows, index };
 };
 
-// ── URL do CSV ────────────────────────────────────────────────────────────────
-const CSV_URL =
-  "https://docs.google.com/spreadsheets/d/e/2PACX-1vRmWTBTuo3l7yKebZuk-qJxQfpG_qvoKSHK6_DxSmaV0cT_iKHZQkZLAakrvYeDPh1oe20_vlOJJ7ex/pub?gid=533321977&single=true&output=csv";
-
 // ── Hook ──────────────────────────────────────────────────────────────────────
 export const useOficialData = () =>
   useQuery<OficialData>({
     queryKey: ["oficial-data"],
-    queryFn: async () => {
-      const res = await fetch(`${CSV_URL}&_=${Date.now()}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(`Erro ao buscar CSV oficial: ${res.status}`);
-      const text = await res.text();
-      return parseCSV(text);
-    },
+    queryFn: async () => parseCSV(await buscarAba(GID.oficial)),
     staleTime: 0,
     refetchOnMount: true,
     refetchOnWindowFocus: true,

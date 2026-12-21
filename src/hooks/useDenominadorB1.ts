@@ -1,7 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-
-const CSV_URL =
-  "https://docs.google.com/spreadsheets/d/e/2PACX-1vRmWTBTuo3l7yKebZuk-qJxQfpG_qvoKSHK6_DxSmaV0cT_iKHZQkZLAakrvYeDPh1oe20_vlOJJ7ex/pub?gid=2062770567&single=true&output=csv";
+import { buscarAba, GID } from "@/lib/planilha";
 
 export interface DenominadorB1Data {
   porEquipe: Record<string, number>;
@@ -9,9 +7,7 @@ export interface DenominadorB1Data {
 }
 
 const fetchDenominadorB1 = async (): Promise<DenominadorB1Data> => {
-  const response = await fetch(`${CSV_URL}&_=${Date.now()}`, { cache: "no-store" });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const text = await response.text();
+  const text = await buscarAba(GID.b1Denominador);
   const lines = text.trim().split("\n");
   const porEquipe: Record<string, number> = {};
   let total = 0;

@@ -1,9 +1,9 @@
 import { toast } from "sonner";
 
 /**
- * Proteção contra "versão parcial" da planilha publicada.
+ * Proteção contra "versão parcial" da planilha.
  *
- * O Google às vezes publica o CSV no meio de um recálculo/upload: vem só a 1ª equipe
+ * Às vezes a leitura acontece no meio de um recálculo/upload: vem só a 1ª equipe
  * e as colunas calculadas (ex.: 1ª Consulta) vazias. Como o painel recarrega a cada
  * foco da janela e no botão "Atualizar dados", uma resposta parcial sobrescrevia os
  * dados bons. Aqui comparamos a resposta com a última carga boa e, se vier muito
@@ -50,7 +50,8 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function carregarComGuarda<T extends Registro>(
   chave: string,
-  buscar: () => Promise<T[]>,
+  /** `semCache` vem true nas novas tentativas, para não receber a mesma cópia parcial. */
+  buscar: (semCache: boolean) => Promise<T[]>,
 ): Promise<T[]> {
   const anterior = memoria[chave];                  // dados bons desta sessão
   const base = anterior?.resumo ?? lerSalvo(chave); // ou contagens da última sessão
@@ -59,7 +60,7 @@ export async function carregarComGuarda<T extends Registro>(
   let melhorResumo: Resumo | null = null;
 
   for (let i = 0; i < TENTATIVAS; i++) {
-    const dados = await buscar();
+    const dados = await buscar(i > 0);
     const resumo = resumir(dados);
     if (!melhorResumo || resumo.linhas + resumo.comData > melhorResumo.linhas + melhorResumo.comData) {
       melhor = dados; melhorResumo = resumo;
@@ -73,9 +74,9 @@ export async function carregarComGuarda<T extends Registro>(
   }
 
   // Continua incompleto depois das tentativas.
-  console.warn(`[${chave}] planilha publicada parece incompleta`, { recebido: melhorResumo, esperado: base });
+  console.warn(`[${chave}] planilha parece incompleta`, { recebido: melhorResumo, esperado: base });
   if (anterior) {
-    toast.warning("A planilha publicada veio incompleta. Mantive a última versão carregada; tente novamente em alguns minutos.");
+    toast.warning("A planilha veio incompleta. Mantive a última versão carregada; tente novamente em alguns minutos.");
     return anterior.dados as T[];
   }
   // Sem dados anteriores nesta sessão: usa a melhor tentativa e passa a tomá-la como base.

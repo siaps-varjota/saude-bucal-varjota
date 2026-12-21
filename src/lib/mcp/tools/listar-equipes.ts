@@ -1,6 +1,6 @@
 import { defineTool } from "@lovable.dev/mcp-js";
 import { z } from "zod";
-import { DATASETS, datasetUrl, getDataset } from "../lib/datasets";
+import { DATASETS, getDataset } from "../lib/datasets";
 import { fetchCsv, norm } from "../lib/csv";
 
 export default defineTool({
@@ -15,7 +15,7 @@ export default defineTool({
       .describe(`Id da fonte. Valores válidos: ${DATASETS.map((d) => d.id).join(", ")}`),
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
-  handler: async ({ fonte }) => {
+  handler: async ({ fonte }, ctx) => {
     const ds = getDataset(fonte);
     if (!ds) {
       return {
@@ -24,7 +24,7 @@ export default defineTool({
       };
     }
     try {
-      const { headers, rows } = await fetchCsv(datasetUrl(ds));
+      const { headers, rows } = await fetchCsv(ds, ctx);
       const colEquipe = headers.find((h) => ["equipe", "esb", "esf"].some((n) => norm(h).includes(n)));
       if (!colEquipe) {
         return {

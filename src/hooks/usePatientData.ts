@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { buscarAba, GID } from "@/lib/planilha";
 import { carregarComGuarda } from "@/lib/cargaCompleta";
 
 export interface Patient {
@@ -14,8 +15,6 @@ export interface Patient {
   comPrimeiraConsulta: string;
 }
 
-const CSV_URL =
-  "https://docs.google.com/spreadsheets/d/e/2PACX-1vRmWTBTuo3l7yKebZuk-qJxQfpG_qvoKSHK6_DxSmaV0cT_iKHZQkZLAakrvYeDPh1oe20_vlOJJ7ex/pub?gid=424984913&single=true&output=csv";
 const parseCSV = (csv: string): Patient[] => {
   const lines = csv.split("\n");
   // Começa da linha 4 (índice 3) conforme solicitado
@@ -60,13 +59,8 @@ const parseCSV = (csv: string): Patient[] => {
     .filter((patient) => patient.id > 0);
 };
 
-const fetchPatientDataBruto = async (): Promise<Patient[]> => {
-  const response = await fetch(`${CSV_URL}&_=${Date.now()}`, { cache: "no-store" });
-  if (!response.ok) {
-    throw new Error("Falha ao carregar dados");
-  }
-  const csv = await response.text();
-  return parseCSV(csv);
+const fetchPatientDataBruto = async (semCache: boolean): Promise<Patient[]> => {
+  return parseCSV(await buscarAba(GID.b1Lista, { semCache }));
 };
 
 const fetchPatientData = (): Promise<Patient[]> => carregarComGuarda("b1-lista", fetchPatientDataBruto);

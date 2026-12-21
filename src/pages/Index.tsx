@@ -27,7 +27,8 @@ import { DadosMensais } from "@/lib/dadosMensais";
 import { DadosEscovacao } from "@/lib/escovacao";
 import { useEscovacao } from "@/hooks/useEscovacao";
 import { useAuth } from "@/hooks/useAuth";
-import { LoginPage } from "@/components/LoginPage";
+import { SemAcesso } from "@/components/SemAcesso";
+import { Navigate } from "react-router-dom";
 import { ResultadoFinalTab } from "@/components/dashboard/ResultadoFinalTab";
 import { AnalisesTab } from "@/components/dashboard/AnalisesTab";
 import { Quadrimestre, getQuadrimestreAtual } from "@/hooks/useQuadrimesterFilter";
@@ -1029,9 +1030,9 @@ const Dashboard = ({ userName, onLogout }: { userName: string; onLogout: () => v
 };
 
 const Index = () => {
-  const { user, loading: authLoading, logout } = useAuth();
+  const { estado, email, logout, verificarDeNovo } = useAuth();
 
-  if (authLoading) {
+  if (estado === "verificando") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
@@ -1039,9 +1040,12 @@ const Index = () => {
     );
   }
 
-  if (!user) return <LoginPage />;
+  if (estado === "sair") return <Navigate to="/auth" replace />;
+  if (estado !== "liberado") {
+    return <SemAcesso erro={estado === "erro"} email={email} onTentar={verificarDeNovo} onSair={logout} />;
+  }
 
-  return <Dashboard userName={user.nome ?? ""} onLogout={logout} />;
+  return <Dashboard userName={email} onLogout={logout} />;
 };
 
 export default Index;
