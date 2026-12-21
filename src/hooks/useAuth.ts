@@ -14,6 +14,7 @@ export const useAuth = () => {
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
   const [email, setEmail] = useState("");
   const [estado, setEstado] = useState<EstadoAcesso>("verificando");
+  const [ehAdmin, setEhAdmin] = useState(false);
   const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
@@ -29,6 +30,7 @@ export const useAuth = () => {
     if (userId === undefined) return;
     if (userId === null) {
       queryClient.clear(); // não deixa lista de pacientes na memória depois de sair
+      setEhAdmin(false);
       setEstado("sair");
       return;
     }
@@ -39,9 +41,10 @@ export const useAuth = () => {
       .from("user_roles")
       .select("role")
       .eq("user_id", userId)
-      .limit(1)
+      .limit(2)
       .then(({ data, error }) => {
         if (!ativo) return;
+        setEhAdmin(!!data?.some((p) => p.role === "admin"));
         setEstado(error ? "erro" : data?.length ? "liberado" : "bloqueado");
       });
     return () => {
@@ -54,5 +57,5 @@ export const useAuth = () => {
   }, []);
   const verificarDeNovo = useCallback(() => setTentativa((t) => t + 1), []);
 
-  return { estado, email, logout, verificarDeNovo };
+  return { estado, email, ehAdmin, logout, verificarDeNovo };
 };
