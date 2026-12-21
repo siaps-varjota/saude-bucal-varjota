@@ -1,3 +1,6 @@
 project_id = "awvhspvzuvvgokidskcb"
 [functions.sugerir-acoes]
 verify_jwt = false
+# A própria função confere o login e a liberação da conta.
+[functions.fetch-sheet]
+verify_jwt = false
