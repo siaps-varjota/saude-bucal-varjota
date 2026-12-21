@@ -11,6 +11,21 @@ import { AlertCircle, Loader2 } from "lucide-react";
 export const safeNext = (value: string | null) =>
   value && value.startsWith("/") && !value.startsWith("//") ? value : "/";
 
+// O Supabase devolve os erros em inglês; aqui ficam os mais comuns em português.
+const ERROS: Record<string, string> = {
+  invalid_credentials: "E-mail ou senha incorretos.",
+  email_not_confirmed: "Falta confirmar o e-mail. Abra a mensagem “Confirm your signup” e clique em “Verify Email”.",
+  user_already_exists: "Este e-mail já tem conta. Clique em “Já tem conta? Entrar”.",
+  weak_password: "Senha fraca. Use uma senha mais longa, com letras e números.",
+  over_email_send_rate_limit: "Muitos e-mails enviados. Espere alguns minutos e tente de novo.",
+  over_request_rate_limit: "Muitas tentativas. Espere alguns minutos e tente de novo.",
+};
+const mensagemDeErro = (err: unknown): string => {
+  const codigo = (err as { code?: string } | null)?.code;
+  if (codigo && ERROS[codigo]) return ERROS[codigo];
+  return err instanceof Error ? err.message : "Falha na autenticação.";
+};
+
 const AuthPage = () => {
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -46,12 +61,12 @@ const AuthPage = () => {
         });
         if (error) throw error;
         setInfo(
-          "Conta criada. Se chegar um e-mail de confirmação, confirme. Depois peça ao administrador para liberar seu acesso.",
+          "Conta criada. Você vai receber um e-mail em inglês, com o assunto “Confirm your signup”. Abra e clique em “Verify Email” para confirmar (veja também o spam). Depois peça ao administrador para liberar seu acesso.",
         );
         setMode("signin");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Falha na autenticação.");
+      setError(mensagemDeErro(err));
     } finally {
       setLoading(false);
     }
