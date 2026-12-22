@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      acessos_bloqueados: {
+        Row: {
+          desde: string
+          situacao: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          desde?: string
+          situacao: string
+          user_id: string
+        }
+        Update: {
+          desde?: string
+          situacao?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -41,11 +60,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      definir_acesso: {
-        Args: {
-          _papel: Database["public"]["Enums"]["app_role"]
-          _user_id: string
-        }
+      definir_situacao: {
+        Args: { _situacao: string; _user_id: string }
         Returns: undefined
       }
       listar_contas: {
@@ -55,6 +71,7 @@ export type Database = {
           criada_em: string
           email: string
           papel: string
+          situacao: string
           user_id: string
         }[]
       }
