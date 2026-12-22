@@ -39,4 +39,20 @@ describe("AcessosDialog", () => {
       await waitFor(() => expect(rpc).toHaveBeenCalledWith("definir_situacao", { _user_id: id, _situacao: situacao }));
     }
   });
+
+  it("mostra a conta nova no topo, da mais recente para a mais antiga", async () => {
+    const em = (c: ReturnType<typeof conta>, dia: string) => ({ ...c, criada_em: `2026-12-${dia}T12:00:00Z` });
+    rpc.mockResolvedValue({
+      data: [em(conta("ana", "staff"), "23"), em(conta("antiga", null), "20"), em(conta("nova", null), "22")],
+      error: null,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AcessosDialog meuEmail="eu@x.com" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByText("Acessos"));
+    await screen.findByText("nova@x.com");
+    expect(screen.getAllByText(/@x\.com$/).map((e) => e.textContent)).toEqual(["nova@x.com", "antiga@x.com", "ana@x.com"]);
+  });
 });
