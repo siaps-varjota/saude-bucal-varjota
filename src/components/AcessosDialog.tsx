@@ -52,7 +52,12 @@ const listarContas = async (): Promise<Conta[]> => {
 
 const Lista = ({ meuEmail }: { meuEmail: string }) => {
   const queryClient = useQueryClient();
-  const { data: contas, error, isLoading } = useQuery({ queryKey: ["contas"], queryFn: listarContas });
+  const { data: contas, error, isLoading } = useQuery({
+    queryKey: ["contas"],
+    queryFn: listarContas,
+    // Com a tela aberta, uma conta nova aparece sem precisar recarregar.
+    refetchInterval: 30_000,
+  });
   const mudar = useMutation({
     mutationFn: async ({ conta, para }: { conta: Conta; para: Situacao }) => {
       const { error } = await db.rpc("definir_situacao", { _user_id: conta.user_id, _situacao: para });
@@ -68,8 +73,11 @@ const Lista = ({ meuEmail }: { meuEmail: string }) => {
   if (isLoading) return <Loader2 className="mx-auto h-5 w-5 animate-spin" />;
   if (error) return <p className="text-sm text-destructive">Não foi possível carregar as contas: {error.message}</p>;
 
-  // Quem espera liberação aparece primeiro.
-  const ordenadas = [...(contas ?? [])].sort((a, b) => ORDEM.indexOf(a.situacao) - ORDEM.indexOf(b.situacao));
+  // Quem espera liberação aparece primeiro; em cada grupo, a conta mais nova no topo.
+  const ordenadas = [...(contas ?? [])].sort(
+    (a, b) =>
+      ORDEM.indexOf(a.situacao) - ORDEM.indexOf(b.situacao) || Date.parse(b.criada_em) - Date.parse(a.criada_em),
+  );
   return (
     <ul className="divide-y">
       {ordenadas.map((c) => (
