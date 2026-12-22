@@ -7,6 +7,7 @@ type Sessao = { access_token: string; user: { id: string; email: string } } | nu
 const mock = vi.hoisted(() => ({
   sessao: null as unknown,
   papeis: { data: [] as unknown[] | null, error: null as unknown },
+  bloqueio: [] as unknown[],
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -19,7 +20,13 @@ vi.mock("@/integrations/supabase/client", () => ({
       },
       signOut: async () => ({}),
     },
-    from: () => ({ select: () => ({ eq: () => ({ limit: async () => mock.papeis }) }) }),
+    from: (tabela: string) => ({
+      select: () => ({
+        eq: () => ({
+          limit: async () => (tabela === "user_roles" ? mock.papeis : { data: mock.bloqueio, error: null }),
+        }),
+      }),
+    }),
   },
 }));
 
@@ -34,10 +41,13 @@ describe("useAuth", () => {
   );
   it.each([
     ["sair", null, { data: [], error: null }],
-    ["bloqueado", logado, { data: [], error: null }],
+    ["aguardando", logado, { data: [], error: null }],
+    ["pausado", logado, { data: [], error: null }, [{ situacao: "pausado" }]],
+    ["negado", logado, { data: [], error: null }, [{ situacao: "negado" }]],
     ["erro", logado, { data: null, error: { message: "x" } }],
     ["liberado", logado, { data: [{ role: "staff" }], error: null }],
-  ])("%s", async (esperado, sessao, papeis) => {
+  ])("%s", async (esperado, sessao, papeis, bloqueio = []) => {
+    mock.bloqueio = bloqueio;
     mock.sessao = sessao;
     mock.papeis = papeis;
     const { result } = renderHook(() => useAuth(), { wrapper });

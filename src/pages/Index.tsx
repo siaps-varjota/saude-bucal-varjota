@@ -1044,7 +1044,7 @@ const Index = () => {
 
   if (estado === "sair") return <Navigate to="/auth" replace />;
   if (estado !== "liberado") {
-    return <SemAcesso erro={estado === "erro"} email={email} onTentar={verificarDeNovo} onSair={logout} />;
+    return <SemAcesso motivo={estado} email={email} onTentar={verificarDeNovo} onSair={logout} />;
   }
 
   return <Dashboard userName={email} ehAdmin={ehAdmin} onLogout={logout} />;
