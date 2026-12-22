@@ -8,6 +8,13 @@
       "when": 1797891608601,
       "tag": "0000_acesso_painel",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797897685365,
+      "tag": "0001_tela_acessos",
+      "breakpoints": true
     }
   ]
 }

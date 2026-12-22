@@ -41,7 +41,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      definir_acesso: {
+        Args: {
+          _papel: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: undefined
+      }
+      listar_contas: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          confirmada: boolean
+          criada_em: string
+          email: string
+          papel: string
+          user_id: string
+        }[]
+      }
     }
     Enums: {
       app_role: "admin" | "staff"
