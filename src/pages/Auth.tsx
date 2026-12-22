@@ -1,6 +1,7 @@
 import { useEffect, useState, FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { mensagemDeErro } from "@/lib/authErros";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,26 +12,19 @@ import { AlertCircle, Loader2 } from "lucide-react";
 export const safeNext = (value: string | null) =>
   value && value.startsWith("/") && !value.startsWith("//") ? value : "/";
 
-// O Supabase devolve os erros em inglês; aqui ficam os mais comuns em português.
-const ERROS: Record<string, string> = {
-  invalid_credentials: "E-mail ou senha incorretos.",
-  email_not_confirmed: "Falta confirmar o e-mail. Abra a mensagem “Confirm your signup” e clique em “Verify Email”.",
-  user_already_exists: "Este e-mail já tem conta. Clique em “Já tem conta? Entrar”.",
-  weak_password: "Senha fraca. Use uma senha mais longa, com letras e números.",
-  over_email_send_rate_limit: "Muitos e-mails enviados. Espere alguns minutos e tente de novo.",
-  over_request_rate_limit: "Muitas tentativas. Espere alguns minutos e tente de novo.",
-};
-const mensagemDeErro = (err: unknown): string => {
-  const codigo = (err as { code?: string } | null)?.code;
-  if (codigo && ERROS[codigo]) return ERROS[codigo];
-  return err instanceof Error ? err.message : "Falha na autenticação.";
+type Modo = "signin" | "signup" | "esqueci";
+const TITULO: Record<Modo, string> = {
+  signin: "Entrar",
+  signup: "Criar conta",
+  esqueci: "Esqueci minha senha",
 };
 
 const AuthPage = () => {
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
+  const pediuLink = params.get("modo") === "esqueci";
 
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<Modo>(pediuLink ? "esqueci" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -38,10 +32,17 @@ const AuthPage = () => {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    if (pediuLink) return; // pede outro link mesmo com uma conta aberta no navegador
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) window.location.replace(next);
     });
-  }, [next]);
+  }, [next, pediuLink]);
+
+  const trocarModo = (novo: Modo) => {
+    setMode(novo);
+    setError(null);
+    setInfo(null);
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -53,6 +54,15 @@ const AuthPage = () => {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
         window.location.replace(next);
+      } else if (mode === "esqueci") {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/nova-senha`,
+        });
+        if (error) throw error;
+        // Não diz se a conta existe, para ninguém descobrir quem usa o painel.
+        setInfo(
+          "Se este e-mail tiver conta, vai chegar uma mensagem em inglês sobre redefinir a senha (“Reset your password”). Abra e clique no botão para criar a senha nova. Veja também o spam.",
+        );
       } else {
         const { error } = await supabase.auth.signUp({
           email,
@@ -76,7 +86,7 @@ const AuthPage = () => {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>{mode === "signin" ? "Entrar" : "Criar conta"}</CardTitle>
+          <CardTitle>{TITULO[mode]}</CardTitle>
           <p className="text-sm text-muted-foreground">
             Conta de acesso do painel de Saúde Bucal de Varjota
           </p>
@@ -94,18 +104,20 @@ const AuthPage = () => {
                 autoComplete="email"
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Senha</Label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={6}
-                autoComplete={mode === "signin" ? "current-password" : "new-password"}
-              />
-            </div>
+            {mode !== "esqueci" && (
+              <div className="space-y-2">
+                <Label htmlFor="password">Senha</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                />
+              </div>
+            )}
             {error && (
               <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -115,21 +127,26 @@ const AuthPage = () => {
             {info && <p className="text-sm text-muted-foreground">{info}</p>}
             <Button type="submit" className="w-full" disabled={loading}>
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {mode === "signin" ? "Entrar" : "Criar conta"}
+              {mode === "esqueci" ? "Enviar link" : TITULO[mode]}
             </Button>
           </form>
 
+          {mode === "signin" && (
+            <button
+              type="button"
+              className="mt-4 w-full text-center text-sm text-muted-foreground underline"
+              onClick={() => trocarModo("esqueci")}
+            >
+              Esqueci minha senha
+            </button>
+          )}
           <button
             type="button"
             className="mt-4 w-full text-center text-sm text-muted-foreground underline"
-            onClick={() => {
-              setMode(mode === "signin" ? "signup" : "signin");
-              setError(null);
-            }}
+            onClick={() => trocarModo(mode === "signin" ? "signup" : "signin")}
           >
-            {mode === "signin" ? "Não tem conta? Criar conta" : "Já tem conta? Entrar"}
+            {mode === "signin" ? "Não tem conta? Criar conta" : mode === "signup" ? "Já tem conta? Entrar" : "Voltar para entrar"}
           </button>
-
         </CardContent>
       </Card>
     </div>
