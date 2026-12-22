@@ -18,6 +18,7 @@ import { Tab6Record } from "@/hooks/useTab6Data";
 import { OficialData } from "@/hooks/useOficialData";
 import { PendenciasReportButton } from "./PendenciasReportButton";
 import { PrioridadesIA } from "@/components/dashboard/PrioridadesIA";
+import { ComparativoOficialPreliminar } from "@/components/dashboard/ComparativoOficialPreliminar";
 import { listarMeses, mesesDosQuadrimestres } from "@/lib/mesesFiltro";
 
 interface AnalisesTabProps {
@@ -32,6 +33,8 @@ interface AnalisesTabProps {
   oficialData?: OficialData;
   dadosMensais?: DadosMensais;
   escovacao?: DadosEscovacao;
+  /** Comparativo oficial × preliminar: em avaliação, visível só para uma conta. */
+  mostrarComparativo?: boolean;
 }
 
 interface ParetoRow {
@@ -44,7 +47,7 @@ interface ParetoRow {
 
 export const AnalisesTab = ({
   patients, tratamentoPatients, tab3Patients, tab4Patients, tab5Patients, tab6Patients,
-  denominadorB1Data, equipeOptions, oficialData, dadosMensais, escovacao,
+  denominadorB1Data, equipeOptions, oficialData, dadosMensais, escovacao, mostrarComparativo = false,
 }: AnalisesTabProps) => {
   const [equipes, setEquipes] = useState<string[]>([]);
   const [quads, setQuads] = useState<Quadrimestre[]>([]);
@@ -283,6 +286,22 @@ export const AnalisesTab = ({
             </table>
           </CardContent>
         </Card>
+      )}
+
+      {mostrarComparativo && (
+        <ComparativoOficialPreliminar
+          patients={patients}
+          tratamentoPatients={tratamentoPatients}
+          tab3Patients={tab3Patients}
+          tab4Patients={tab4Patients}
+          tab5Patients={tab5Patients}
+          tab6Patients={tab6Patients}
+          denominadorB1Data={denominadorB1Data}
+          dadosMensais={dadosMensais}
+          escovacao={escovacao}
+          equipeOptions={equipeList}
+          oficialData={oficialData}
+        />
       )}
     </div>
   );
