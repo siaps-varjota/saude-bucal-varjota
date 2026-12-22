@@ -27,6 +27,7 @@ import { DadosMensais } from "@/lib/dadosMensais";
 import { DadosEscovacao } from "@/lib/escovacao";
 import { useEscovacao } from "@/hooks/useEscovacao";
 import { useAuth } from "@/hooks/useAuth";
+import { useContaExclusiva } from "@/hooks/useContaExclusiva";
 import { AcessosDialog } from "@/components/AcessosDialog";
 import { SemAcesso } from "@/components/SemAcesso";
 import { Navigate } from "react-router-dom";
@@ -227,6 +228,7 @@ const getQuadRangeFromKey = (quadKey: string): { start: Date; end: Date } | null
 
 // ── Dashboard ─────────────────────────────────────────────────────────────────
 const Dashboard = ({ userName, ehAdmin, onLogout }: { userName: string; ehAdmin: boolean; onLogout: () => void }) => {
+  const mostrarComparativo = useContaExclusiva(userName);
   const [activeTab, setActiveTab] = useState("consulta");
   const [quadrimestre, setQuadrimestre] = useState<Quadrimestre>(getDefaultQuadKeyResultado() as Quadrimestre);
   const [equipeResultado, setEquipeResultado] = useState<string>("all");
@@ -1015,6 +1017,7 @@ const Dashboard = ({ userName, ehAdmin, onLogout }: { userName: string; ehAdmin:
                 oficialData={oficialData}
                 dadosMensais={dadosMensais}
                 escovacao={escovacao}
+                mostrarComparativo={mostrarComparativo}
               />
             )}
           </>)}
