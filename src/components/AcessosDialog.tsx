@@ -10,14 +10,36 @@ import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 
-type Papel = "admin" | "staff" | null;
+type Situacao = "aguardando" | "liberado" | "pausado" | "negado";
 interface Conta {
   user_id: string;
   email: string;
   criada_em: string;
   confirmada: boolean;
-  papel: Papel;
+  papel: "admin" | "staff" | null;
+  situacao: Situacao;
 }
+
+const ROTULO: Record<Situacao, string> = {
+  aguardando: "Aguardando",
+  liberado: "Liberado",
+  pausado: "Pausado",
+  negado: "Negado",
+};
+const AVISO: Record<Situacao, string> = {
+  aguardando: "voltou para aguardando.",
+  liberado: "liberado.",
+  pausado: "pausado.",
+  negado: "negado.",
+};
+// O que o administrador pode fazer em cada situação; a primeira ação é a principal.
+const ACOES: Record<Situacao, { texto: string; para: Situacao }[]> = {
+  aguardando: [{ texto: "Liberar", para: "liberado" }, { texto: "Negar", para: "negado" }],
+  liberado: [{ texto: "Pausar", para: "pausado" }, { texto: "Remover acesso", para: "aguardando" }],
+  pausado: [{ texto: "Reativar", para: "liberado" }, { texto: "Negar", para: "negado" }],
+  negado: [{ texto: "Liberar", para: "liberado" }],
+};
+const ORDEM: Situacao[] = ["aguardando", "liberado", "pausado", "negado"];
 
 // As funções do banco ainda não estão nos tipos gerados do Supabase.
 const db = supabase as unknown as SupabaseClient;
@@ -32,12 +54,12 @@ const Lista = ({ meuEmail }: { meuEmail: string }) => {
   const queryClient = useQueryClient();
   const { data: contas, error, isLoading } = useQuery({ queryKey: ["contas"], queryFn: listarContas });
   const mudar = useMutation({
-    mutationFn: async ({ conta, papel }: { conta: Conta; papel: Papel }) => {
-      const { error } = await db.rpc("definir_acesso", { _user_id: conta.user_id, _papel: papel });
+    mutationFn: async ({ conta, para }: { conta: Conta; para: Situacao }) => {
+      const { error } = await db.rpc("definir_situacao", { _user_id: conta.user_id, _situacao: para });
       if (error) throw new Error(error.message);
     },
-    onSuccess: (_, { conta, papel }) => {
-      toast.success(papel ? `${conta.email} liberado.` : `Acesso de ${conta.email} removido.`);
+    onSuccess: (_, { conta, para }) => {
+      toast.success(`${conta.email} ${AVISO[para]}`);
       return queryClient.invalidateQueries({ queryKey: ["contas"] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -47,7 +69,7 @@ const Lista = ({ meuEmail }: { meuEmail: string }) => {
   if (error) return <p className="text-sm text-destructive">Não foi possível carregar as contas: {error.message}</p>;
 
   // Quem espera liberação aparece primeiro.
-  const ordenadas = [...(contas ?? [])].sort((a, b) => Number(!!a.papel) - Number(!!b.papel));
+  const ordenadas = [...(contas ?? [])].sort((a, b) => ORDEM.indexOf(a.situacao) - ORDEM.indexOf(b.situacao));
   return (
     <ul className="divide-y">
       {ordenadas.map((c) => (
@@ -59,25 +81,23 @@ const Lista = ({ meuEmail }: { meuEmail: string }) => {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {c.papel ? (
-              <Badge variant="secondary">{c.papel === "admin" ? "Administrador" : "Liberado"}</Badge>
-            ) : (
-              <Badge variant="outline">{c.confirmada ? "Aguardando" : "E-mail não confirmado"}</Badge>
-            )}
+            <Badge variant={c.situacao === "liberado" ? "secondary" : c.situacao === "negado" ? "destructive" : "outline"}>
+              {c.papel === "admin"
+                ? "Administrador"
+                : c.situacao === "aguardando" && !c.confirmada
+                  ? "E-mail não confirmado"
+                  : ROTULO[c.situacao]}
+            </Badge>
             {c.email !== meuEmail &&
-              (c.papel ? (
+              ACOES[c.situacao]?.map(({ texto, para }, i) => (
                 <Button
-                  size="sm" variant="outline" disabled={mudar.isPending}
-                  onClick={() => mudar.mutate({ conta: c, papel: null })}
+                  key={para}
+                  size="sm"
+                  variant={i === 0 && para === "liberado" ? "default" : "outline"}
+                  disabled={mudar.isPending || (para === "liberado" && !c.confirmada)}
+                  onClick={() => mudar.mutate({ conta: c, para })}
                 >
-                  Remover acesso
-                </Button>
-              ) : (
-                <Button
-                  size="sm" disabled={mudar.isPending || !c.confirmada}
-                  onClick={() => mudar.mutate({ conta: c, papel: "staff" })}
-                >
-                  Liberar
+                  {texto}
                 </Button>
               ))}
           </div>

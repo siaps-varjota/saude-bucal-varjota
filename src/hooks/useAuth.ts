@@ -4,10 +4,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 /**
- * verificando → sair (sem login) | bloqueado (conta sem liberação) | erro | liberado.
+ * verificando → sair (sem login) | aguardando | pausado | negado | erro | liberado.
  * Isto só decide a tela; quem protege os dados é a função fetch-sheet.
  */
-export type EstadoAcesso = "verificando" | "sair" | "bloqueado" | "erro" | "liberado";
+export type EstadoAcesso = "verificando" | "sair" | "aguardando" | "pausado" | "negado" | "erro" | "liberado";
 
 export const useAuth = () => {
   const queryClient = useQueryClient();
@@ -36,17 +36,19 @@ export const useAuth = () => {
     }
     let ativo = true;
     setEstado("verificando");
-    // user_roles ainda não está nos tipos gerados do Supabase.
-    (supabase as unknown as SupabaseClient)
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId)
-      .limit(2)
-      .then(({ data, error }) => {
-        if (!ativo) return;
-        setEhAdmin(!!data?.some((p) => p.role === "admin"));
-        setEstado(error ? "erro" : data?.length ? "liberado" : "bloqueado");
-      });
+    // As tabelas de acesso podem não estar nos tipos gerados do Supabase.
+    const db = supabase as unknown as SupabaseClient;
+    (async () => {
+      const papeis = await db.from("user_roles").select("role").eq("user_id", userId).limit(2);
+      let novo: EstadoAcesso = papeis.error ? "erro" : "liberado";
+      if (!papeis.error && !papeis.data.length) {
+        const bloqueio = await db.from("acessos_bloqueados").select("situacao").eq("user_id", userId).limit(1);
+        novo = bloqueio.data?.[0]?.situacao ?? "aguardando";
+      }
+      if (!ativo) return;
+      setEhAdmin(!!papeis.data?.some((p) => p.role === "admin"));
+      setEstado(novo);
+    })();
     return () => {
       ativo = false;
     };
